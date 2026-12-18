@@ -58,7 +58,7 @@ function ampelCard(opts) {
     'Berechnet aus abgeschlossenen Lektionen (40 %), gelösten Übungen (35 %) und richtig beantworteten Quizfragen (25 %); offene Fehler in der Wiederholungsliste ziehen etwas ab' + (exNow ? ', die Probeklausur zählt 30 % mit' : '') + '. Grün ab 75 %, Gelb ab 40 %.</div>' +
     '<div class="ampgrid">' + r.per.map(p => '<button class="ampch" data-c="' + p.c.id + '" title="Lektionen ' + Math.round(100 * p.lf) + ' % · Übungen ' + Math.round(100 * p.ef) + ' % · Quiz ' + Math.round(100 * p.qf) + ' %">' + lamp(COLOR(p.score), 10) + '<span>' + p.c.no + '. ' + esc(p.c.title) + '</span><b>' + Math.round(100 * p.score) + ' %</b></button>').join('') + '</div>' +
     (r.neutral ? '' : r.weakest ? '<div style="margin-top:8px;font-size:14px">Empfehlung: Arbeite als Nächstes an <b>Kapitel ' + r.weakest.c.no + ' · ' + esc(r.weakest.c.title) + '</b>' + (r.weakest.open ? ' (' + r.weakest.open + ' Fragen in der Wiederholung)' : '') + '.</div>' : '<div style="margin-top:8px">Alle Kapitel grün – jetzt die Probeklausur unter Zeitdruck schreiben!</div>') +
-    '<div class="amprow"><button class="sm" data-amp="reset" title="Lernstand neu einschätzen – XP und Fortschritt bleiben erhalten">↺ Ampel zurücksetzen</button>' + (S.amp ? '<button class="sm ghost" data-amp="undo" title="Ampel wieder aus dem gesamten bisherigen Fortschritt berechnen">Gesamten Fortschritt wieder einrechnen</button>' : '') + '</div><div class="ampconfirm hidden"></div></div>';
+    '<div class="amprow"><button class="sm" data-amp="reset" title="Lernstand neu einschätzen – XP und Fortschritt bleiben erhalten">↺ Ampel zurücksetzen</button>' + (S.amp ? '<button class="sm ghost" data-amp="undo" title="Ampel wieder aus dem gesamten bisherigen Fortschritt berechnen">Gesamten Fortschritt wieder einrechnen</button>' : '') + '<button class="sm ghost" data-amp="xp" title="XP auf 0 setzen – Lernfortschritt bleibt erhalten">↺ XP zurücksetzen (' + S.xp + ' XP)</button></div><div class="ampconfirm hidden"></div></div>';
   d.querySelectorAll('.ampch').forEach(b => b.onclick = () => { const c = CH.find(x => x.id === b.dataset.c); if (opts.onNavigate) opts.onNavigate(); chapUnlocked(c) ? chapterPage(c) : lockedInfo(c); });
   const redraw = () => { const nd = ampelCard(opts); d.replaceWith(nd); if (opts.onChange) opts.onChange(); renderNav(); };
   const cf = d.querySelector('.ampconfirm');
@@ -67,6 +67,12 @@ function ampelCard(opts) {
     cf.innerHTML = '<div class="callout warn"><b>Ampel wirklich zurücksetzen?</b>Die Ampel startet wieder neutral und berücksichtigt danach nur noch, was du ab jetzt bearbeitest. <b>Deine XP, abgeschlossenen Lektionen, gelösten Aufgaben, Abzeichen und Testergebnisse bleiben vollständig erhalten.</b><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="sm ghost" data-c="no">Abbrechen</button><button class="sm pri" data-c="yes">Ja, zurücksetzen</button></div></div>';
     cf.querySelector('[data-c=no]').onclick = () => { cf.classList.add('hidden'); cf.innerHTML = ''; };
     cf.querySelector('[data-c=yes]').onclick = () => { resetAmpel(); St.toast('Ampel zurückgesetzt – dein Fortschritt und deine XP bleiben erhalten'); redraw(); };
+  };
+  d.querySelector('[data-amp=xp]').onclick = () => {
+    cf.classList.remove('hidden');
+    cf.innerHTML = '<div class="callout warn"><b>XP wirklich zurücksetzen?</b>Deine ' + S.xp + ' XP werden auf 0 gesetzt, dein Level beginnt wieder bei 1. Das lässt sich nicht rückgängig machen. <b>Abgeschlossene Lektionen, gelöste Aufgaben, Abzeichen, Lernserie, Testergebnisse und die Ampel bleiben erhalten.</b><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="sm ghost" data-c="no">Abbrechen</button><button class="sm pri" data-c="yes">Ja, XP auf 0 setzen</button></div></div>';
+    cf.querySelector('[data-c=no]').onclick = () => { cf.classList.add('hidden'); cf.innerHTML = ''; };
+    cf.querySelector('[data-c=yes]').onclick = () => { S.xp = 0; St.save(); St.writeCookies(); St.toast('XP zurückgesetzt – Level 1, dein Lernfortschritt bleibt erhalten'); redraw(); };
   };
   const ub = d.querySelector('[data-amp=undo]'); if (ub) ub.onclick = () => { S.amp = null; St.save(); St.toast('Ampel berechnet sich wieder aus dem gesamten Fortschritt'); redraw(); };
   return d;
