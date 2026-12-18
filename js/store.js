@@ -5,10 +5,10 @@
 (function (G) {
 'use strict';
 const KEY = 'rkt-trainer-v1';
-const DEF = { xp: 0, done: {}, quiz: {}, ex: {}, exSol: {}, rooms: {}, wrong: {}, unlock: {}, unlockAll: false, streak: { last: '', n: 0 }, badges: {}, runs: 0, homeCode: null, style: 'list', frac: 'dec', exam: null, tests: [], amp: null, autocomplete: false, file: null };
+const DEF = { xp: 0, done: {}, quiz: {}, ex: {}, exSol: {}, rooms: {}, wrong: {}, unlock: {}, unlockAll: false, streak: { last: '', n: 0 }, badges: {}, runs: 0, homeCode: null, style: 'list', frac: 'dec', exam: null, tests: [], amp: null, autocomplete: false, autoClose: true, warm: {}, file: null };
 /* ---- Speicherung: localStorage (alles) + Cookies (kompakter Fortschritt) ---- */
 const CK = 'rkt1';
-const CORE = ['xp', 'done', 'quiz', 'ex', 'exSol', 'rooms', 'wrong', 'unlock', 'unlockAll', 'streak', 'badges', 'runs', 'style', 'frac', 'exam', 'amp', 'autocomplete'];
+const CORE = ['xp', 'done', 'quiz', 'ex', 'exSol', 'rooms', 'wrong', 'unlock', 'unlockAll', 'streak', 'badges', 'runs', 'style', 'frac', 'exam', 'amp', 'autocomplete', 'autoClose', 'warm'];
 const STATUS = { local: false, cookie: false };
 function core() { const o = {}; CORE.forEach(k => o[k] = S[k]); o.tests = (S.tests || []).slice(-5); return o; }
 function readCookies() {

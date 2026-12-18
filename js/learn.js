@@ -9,6 +9,8 @@ const el = V.el, esc = V.esc, ov = V.ov;
 const $ = id => document.getElementById(id);
 const CH = G.CHAPTERS = (G.CHAPTERS || []).sort((a, b) => a.no - b.no);
 const LESSONS = []; CH.forEach(c => c.lessons.forEach(l => { l.ch = c; LESSONS.push(l); }));
+// „Einfach erklärt" + Aufwärmaufgaben (js/content/easy-*.js) in die Lektionen einhängen
+LESSONS.forEach(l => { const e = (G.EASY || {})[l.id]; if (e) { l.easy = e.easy; l.warmup = e.warmup; } });
 const byId = id => LESSONS.find(l => l.id === id);
 const hl = code => E.highlight(code);
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -120,7 +122,7 @@ function overview() {
   const P = $('lesson'); P.innerHTML = '';
   const w = el('div', { class: 'lwrap' });
   const next = LESSONS.find(l => !lessonDone(l) && chapUnlocked(l.ch)) || LESSONS[0];
-  w.innerHTML = '<div class="lhead"><div class="kick">Dein Lernpfad zur Racket-Klausur</div><h1>Von null zur Klausur – Schritt für Schritt</h1><div class="goal">' + CH.length + ' Kapitel, ' + LESSONS.length + ' Lektionen, aufgebaut nach den Vorlesungsfolien EidP01–EidP11. Jede Lektion: <b>Lernziel → einfache Erklärung → Syntax → Schritt-für-Schritt-Auswertung → typische Fehler → eigene Übung → Quiz → Zusammenfassung</b>. Aller Code läuft im echten Interpreter.</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="goNext">' + (Object.keys(S.done).length ? 'Weiterlernen: ' : 'Starten: ') + esc(next.title) + ' →</button><button id="goRooms">🔐 Escape Rooms</button><button id="goRev">↻ Wiederholen (' + Object.keys(S.wrong).length + ')</button>' + (S.unlockAll ? '' : '<button class="ghost" id="goUnl" title="Für gezielte Wiederholung vor der Klausur">🔓 Alle Kapitel freischalten</button>') + '</div></div>';
+  w.innerHTML = '<div class="lhead"><div class="kick">Dein Lernpfad zur Racket-Klausur</div><h1>Von null zur Klausur – Schritt für Schritt</h1><div class="goal">' + CH.length + ' Kapitel, ' + LESSONS.length + ' Lektionen, aufgebaut nach den Vorlesungsfolien EidP01–EidP11. Jede Lektion: <b>Lernziel → einfach erklärt mit Alltagsbeispiel → kurze Aufwärmaufgaben → genauer erklärt (Vorlesungsniveau) → Syntax → Schritt-für-Schritt-Auswertung → typische Fehler → eigene Übung → Quiz → Zusammenfassung</b>. Aller Code läuft im echten Interpreter.</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="goNext">' + (Object.keys(S.done).length ? 'Weiterlernen: ' : 'Starten: ') + esc(next.title) + ' →</button><button id="goRooms">🔐 Escape Rooms</button><button id="goRev">↻ Wiederholen (' + Object.keys(S.wrong).length + ')</button>' + (S.unlockAll ? '' : '<button class="ghost" id="goUnl" title="Für gezielte Wiederholung vor der Klausur">🔓 Alle Kapitel freischalten</button>') + '</div></div>';
   w.appendChild(ampelCard());
   const cards = el('div', { class: 'cards', style: 'margin-top:14px' });
   CH.forEach(c => {
@@ -170,7 +172,7 @@ function chapterPage(c) {
 /* ---------------- Blöcke rendern ---------------- */
 function codeBlock(b) {
   const d = el('div', { class: 'cblk' });
-  d.innerHTML = (b.title ? '<div class="ctitle">' + esc(b.title) + '</div>' : '') + '<pre class="code">' + hl(b.code) + '</pre>';
+  d.innerHTML = ((b.title || b.tt) ? '<div class="ctitle">' + esc(b.title || b.tt) + '</div>' : '') + '<pre class="code">' + hl(b.code) + '</pre>';
   const btns = el('div', { class: 'cbtns' }), out = el('div', { class: 'cout' });
   const add = (txt, cls, fn, title) => { const x = el('button', { class: 'sm ' + (cls || ''), title: title || '' }, txt); x.onclick = fn; btns.appendChild(x); };
   if (b.run !== false) add('▶ Ausführen', 'run', () => { out.innerHTML = ''; const r = R.run(b.code); out.appendChild(V.renderOutput(r, { onBox: v => { out.appendChild(V.boxView(v)); } })); });
@@ -196,11 +198,27 @@ function annoBlock(b) {
   d.onmouseleave = () => on(-1);
   return d;
 }
+// Was ist das? / Warum? / Wofür? / Alltagsbeispiel – vier Karten
+function wwwBlock(w) {
+  const d = el('div', { class: 'www' });
+  [['was', '❓', 'Was ist das?'], ['warum', '💡', 'Warum braucht man das?'], ['wofuer', '🎯', 'Wofür nutzt man das?'], ['alltag', '🏠', 'Alltagsbeispiel']].forEach(([k, i, t]) => {
+    if (w[k]) d.appendChild(el('div', { class: 'wcard w-' + k }, '<div class="wt"><span aria-hidden="true">' + i + '</span> ' + t + '</div><div>' + w[k] + '</div>'));
+  });
+  return d;
+}
+// Bauplan (feste Vorlage) + kurze Regeln
+function bauplanBlock(b) {
+  const d = el('div', { class: 'bauplan' });
+  d.innerHTML = '<div class="bt">So ist es aufgebaut</div><pre class="code">' + hl(b.bauplan) + '</pre>' + (b.rules && b.rules.length ? '<div class="bt">Kurze Regeln</div><ul>' + b.rules.map(r => '<li>' + r + '</li>').join('') + '</ul>' : '');
+  return d;
+}
 function blocks(list) {
   const f = document.createDocumentFragment();
   (list || []).forEach(b => {
     if (typeof b === 'string') { f.appendChild(el('p', null, b)); return; }
     if (b.p) f.appendChild(el('p', null, b.p));
+    else if (b.www) f.appendChild(wwwBlock(b.www));
+    else if (b.bauplan) f.appendChild(bauplanBlock(b));
     else if (b.h) f.appendChild(el('h3', { style: 'margin:18px 0 6px;font-size:17px' }, b.h));
     else if (b.code) f.appendChild(codeBlock(b));
     else if (b.anno) f.appendChild(annoBlock(b));
@@ -253,7 +271,7 @@ function exercise(ex, opts) {
     resEl.innerHTML = '';
     if (r.ok) {
       resEl.appendChild(el('div', { class: 'cok' }, '<b>Richtig gelöst!</b> Alle ' + r.tests.length + ' automatischen Tests bestanden.' + (ex.after ? '<div style="margin-top:4px">' + ex.after + '</div>' : '')));
-      ampRecord('ex', id);
+      if (!opts.warm) ampRecord('ex', id);
       if (!S.ex[id]) { S.ex[id] = true; St.save(); St.addXP(S.exSol[id] ? 5 : (ex.xp || 20), 'Aufgabe gelöst'); St.badge('firstex'); if (Object.keys(S.ex).length >= 10) St.badge('ex10'); d.querySelector('.exh span').outerHTML = '<span class="badge-ok">gelöst ✓</span>'; }
       opts.onSolved && opts.onSolved();
     } else {
@@ -275,7 +293,7 @@ function exercise(ex, opts) {
     else if (a === 'hint') { if (!ex.hints || !ex.hints.length) { hintsEl.innerHTML = '<div class="callout tip"><b>Hinweis</b>Lies die Aufgabe noch einmal genau und denke an die Funktionsschablone aus der Lektion.</div>'; return; } if (hintN < ex.hints.length) hintN++; hintsEl.innerHTML = ex.hints.slice(0, hintN).map((h, k) => '<div class="callout tip"><b>Hinweis ' + (k + 1) + ' von ' + ex.hints.length + '</b>' + h + '</div>').join(''); }
     else if (a === 'sol') {
       if (tries < 3 && !S.ex[id] && !e.target.dataset.c) { e.target.dataset.c = 1; e.target.textContent = 'Wirklich? Erst selbst probieren lohnt sich! (nochmal klicken)'; return; }
-      S.exSol[id] = true; ampRecord('exSol', id); St.save(); opts.onSolution && opts.onSolution();
+      S.exSol[id] = true; if (!opts.warm) ampRecord('exSol', id); St.save(); opts.onSolution && opts.onSolution();
       const s = el('div', { class: 'sol' }, '<b>Musterlösung</b><pre>' + hl(ex.solution) + '</pre>' + (ex.explain ? '<div>' + ex.explain + '</div>' : '') + '<button class="sm">In meinen Editor übernehmen</button>');
       s.querySelector('button').onclick = () => { ed.value = ex.solution; };
       hintsEl.appendChild(s); e.target.textContent = 'Musterlösung';
@@ -398,6 +416,8 @@ function quiz(item, opts) {
   if (!deferred && !['mc', 'tf', 'bug'].includes(item.t)) { const row = el('div', { class: 'row' }); const b = el('button', { class: 'pri sm' }, 'Antwort prüfen'); b.onclick = finish; row.appendChild(b); d.appendChild(row); }
   return { el: d, finish, answered: () => answered() };
 }
+// Aufwärmfragen: kleine XP einmalig, keine Wiederholungsliste, keine Ampel
+function warmRecord(id, ok) { if (ok && !S.warm[id]) { S.warm[id] = true; St.addXP(2, 'Aufwärmen'); St.save(); } }
 function quizRecord(qid, ok) {
   if (ok) { if (!S.quiz[qid]) { S.quiz[qid] = true; St.addXP(5, 'Quiz'); } delete S.wrong[qid]; ampRecord('quiz', qid); }
   else { S.wrong[qid] = (S.wrong[qid] || 0) + 1; ampRecord('wrong', qid); }
@@ -405,7 +425,7 @@ function quizRecord(qid, ok) {
 }
 
 /* ---------------- Lektion anzeigen ---------------- */
-const SECS = [['explain', 'Einfache Erklärung'], ['syntax', 'Syntax verstehen'], ['steps', 'Code Schritt für Schritt ausführen'], ['mistakes', 'Häufige Fehler'], ['exercises', 'Interaktive Übung'], ['quiz', 'Wissensüberprüfung'], ['summary', 'Zusammenfassung']];
+const SECS = [['easy', 'Einfach erklärt'], ['warmup', 'Kurz checken: Aufwärmaufgaben'], ['explain', 'Genauer erklärt (Vorlesungsniveau)'], ['syntax', 'Syntax verstehen'], ['steps', 'Code Schritt für Schritt ausführen'], ['mistakes', 'Häufige Fehler'], ['exercises', 'Interaktive Übung'], ['quiz', 'Wissensüberprüfung'], ['summary', 'Zusammenfassung']];
 function openLesson(l) {
   if (!chapUnlocked(l.ch)) return lockedInfo(l.ch);
   cur = l; setPage('lesson', l.id); renderNav();
@@ -423,6 +443,15 @@ function openLesson(l) {
     const s = el('section', { class: 'lsec', id: 's-' + k });
     s.appendChild(el('h2', null, '<span class="n">' + (i + 2) + '</span>' + t));
     if (k === 'mistakes') l.mistakes.forEach(m => s.appendChild(el('div', { class: 'mist' }, '<div class="mh">' + m.t + '</div><div class="mg"><div class="bad"><div class="mu" style="font-size:12px">✗ falsch</div><pre>' + hl(m.bad) + '</pre></div><div class="good"><div class="mu" style="font-size:12px">✓ richtig</div><pre>' + hl(m.good) + '</pre></div></div><div class="why">' + m.why + '</div>')));
+    else if (k === 'warmup') {
+      s.appendChild(el('p', { class: 'mu' }, 'Kleine Aufgaben, um zu prüfen, ob du die Grundidee verstanden hast. Sie zählen nicht für den Lektionsabschluss, geben aber ein paar XP.'));
+      const n = l.warmup.length;
+      l.warmup.forEach((w, j) => {
+        const wid = l.id + '-w' + j;
+        if (w.q) s.appendChild(quiz(w.q, { label: 'Aufwärmen ' + (j + 1) + '/' + n, onDone: ok => warmRecord(wid, ok) }).el);
+        else if (w.ex) s.appendChild(exercise(Object.assign({ id: wid, xp: 10 }, w.ex), { warm: true }));
+      });
+    }
     else if (k === 'exercises') l.exercises.forEach(ex => s.appendChild(exercise(ex, { onSolved: updFoot, onSolution: updFoot })));
     else if (k === 'quiz') {
       s.appendChild(el('p', { class: 'mu' }, 'Beantworte alle Fragen. Falsch beantwortete Fragen landen in deiner Wiederholungsliste.'));

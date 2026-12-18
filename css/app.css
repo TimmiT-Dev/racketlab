@@ -476,3 +476,18 @@ button.ico{padding-left:10px;padding-right:10px}
 .verent.cur{border-color:var(--ac);background:var(--acbg)}
 .verent h3{font-size:16px}
 .verent ul{margin:6px 0 0;padding-left:20px;font-size:14px}
+
+/* ---------- Einfach erklärt: Was/Warum/Wofür/Alltag + Bauplan ---------- */
+.www{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.wcard{background:var(--p2);border:1px solid var(--bd);border-left:4px solid var(--ac);border-radius:10px;padding:10px 12px;font-size:14.5px;line-height:1.5}
+.wcard .wt{font-weight:700;font-size:13px;margin-bottom:4px;color:var(--tx)}
+.wcard.w-warum{border-left-color:var(--wa)}
+.wcard.w-wofuer{border-left-color:var(--ok)}
+.wcard.w-alltag{border-left-color:#b07be8}
+.bauplan{margin:12px 0;border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;background:var(--p3)}
+.bauplan .bt{font-weight:700;font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 6px}
+.bauplan pre.code{margin:0 0 10px;padding:10px 12px;border:1px dashed var(--ac);border-radius:8px;background:var(--cb);font-size:15px;white-space:pre-wrap}
+.bauplan ul{margin:0;padding-left:20px}
+.bauplan li{margin:3px 0}
+@media (max-width:600px){.www{grid-template-columns:1fr}}
+.tgls{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap}

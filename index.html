@@ -42,7 +42,8 @@
         <button id="bEx">📚 Beispiele ▾</button>
         <button id="bFmt" title="Code neu einrücken">⇤ Einrücken</button>
         <button id="bReset" title="Editor zurücksetzen">↺ Zurücksetzen</button>
-        <label class="tgl" title="Vorschläge für Racket-Funktionen während der Eingabe (↑↓ wählen, Enter/Tab übernehmen, Esc schließen, Strg+Leertaste öffnet die Liste)"><input type="checkbox" id="acTgl" role="switch"><span class="sw" aria-hidden="true"></span>Autovervollständigung</label>
+        <span class="tgls"><label class="tgl" title="Vorschläge für Racket-Funktionen während der Eingabe (↑↓ wählen, Enter/Tab übernehmen, Esc schließen, Strg+Leertaste öffnet die Liste)"><input type="checkbox" id="acTgl" role="switch"><span class="sw" aria-hidden="true"></span>Autovervollständigung</label>
+        <label class="tgl" title="Tippst du ( [ { oder &quot;, wird das schließende Gegenstück sofort mit eingefügt – der Cursor steht dazwischen. Ist Text markiert, wird er eingeklammert. Tippst du die schließende Klammer selbst, wird sie einfach übersprungen."><input type="checkbox" id="bcTgl" role="switch"><span class="sw" aria-hidden="true"></span>Klammern automatisch schließen</label></span>
         <span class="grow"></span>
         <span class="fname" id="fileInfo" title="Aktuelle Datei"><span id="fileName">unbenannt.rkt</span><span id="fileState" class="fstate"></span></span>
         <span class="fgrp"><button id="bOpen" class="ghost" title=".rkt-Datei öffnen (Strg/Cmd + O)">📂 Öffnen</button><input type="file" id="fIn" accept=".rkt,.txt,.scm" hidden><button id="bSaveFile" class="ghost" title="Als .rkt-Datei speichern (Strg/Cmd + S)">💾 Speichern</button><button id="bSaveAs" class="ghost ico" title="Speichern unter … – neuen Namen/Ort wählen (Strg/Cmd + Umschalt + S)" aria-label="Speichern unter">…</button></span>
@@ -95,6 +96,9 @@
 <script src="js/content/k07.js"></script>
 <script src="js/content/k08-09.js"></script>
 <script src="js/content/k10.js"></script>
+<script src="js/content/easy-1.js"></script>
+<script src="js/content/easy-2.js"></script>
+<script src="js/content/easy-3.js"></script>
 <script src="js/content/rooms.js"></script>
 <script src="js/content/exam.js"></script>
 <script src="js/store.js"></script>
