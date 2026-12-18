@@ -3,6 +3,12 @@
    Bei jedem Update: neuen Eintrag OBEN anfügen und die Nummer um 1 erhöhen.
    ===================================================================== */
 window.VERSIONS = [
+  { v: 5, date: '18.12.2026', items: [
+    'Konsole mit Eingabezeile wie das Interaktionsfenster von DrRacket: Nach ▶ Ausführen kannst du unten Funktionen aufrufen, z. B. (fakultaet 5), und neue Definitionen ausprobieren.',
+    'Enter wertet aus (bei offenen Klammern gibt es eine neue Zeile), Umschalt+Enter erzeugt eine neue Zeile, mit ↑/↓ holst du frühere Eingaben zurück.',
+    'Hinweis, wenn der Editor-Code seit dem letzten Ausführen geändert wurde. ▶ Ausführen leert die Eingaben wie in DrRacket.',
+    'Handy: Die Seite wird nicht mehr zu breit dargestellt, und die Konsolen-Reiter lassen sich seitlich wischen.',
+  ] },
   { v: 4, date: '18.12.2026', items: [
     'Lernmodus: Jede der 29 Lektionen beginnt jetzt mit „Einfach erklärt“: Was ist das? Warum braucht man das? Wofür nutzt man das? Alltagsbeispiel.',
     'Zu jedem Thema ein fester Bauplan („So ist es aufgebaut“) mit kurzen Regeln und Beispielen, bei denen jeder Code-Bestandteil einzeln erklärt wird.',

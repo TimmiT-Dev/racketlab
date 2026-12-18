@@ -5,6 +5,7 @@ Interaktiver Lerntrainer für die DrRacket-Lehrsprache **„Zwischenstufe mit la
 ## Funktionen
 
 - **Editor mit Interpreter**: Racket-Code schreiben und mit <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> ausführen, inkl. `check-expect`-Tests und verständlicher Fehlermeldungen
+- **Eingabezeile in der Konsole** wie das Interaktionsfenster von DrRacket: nach dem Ausführen Funktionen aufrufen, z. B. `(fakultaet 5)`, mit Verlauf über ↑/↓
 - **Klammern automatisch schließen** (Schalter über dem Editor, standardmäßig an): `(` tippen ergibt `()`, der Cursor steht dazwischen
 - **Farbige Klammerpaare**: zusammengehörige `()`, `[]`, `{}` in derselben Farbe, fehlende, überzählige oder falsch geschlossene Klammern rot markiert (auch in der Zeilennummer)
 - **Auto-Vervollständigung** (standardmäßig aus, Schalter über dem Editor): Vorschläge für Sprachelemente, eingebaute und eigene Funktionen; <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Enter</kbd>/<kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Strg</kbd> + <kbd>Leertaste</kbd>

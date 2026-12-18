@@ -885,6 +885,41 @@ function runTest(t, env) {
     }
   }
 }
+// Eingabezeile der Konsole (wie das Interaktionsfenster von DrRacket): wertet Eingaben
+// in der Umgebung des zuletzt ausgeführten Programms aus. Definitionen bleiben bis zum
+// nächsten Ausführen erhalten.
+function interact(env, text) {
+  SRC_TEXT = text; budget = 0; TRACE = null;
+  const out = [];
+  try {
+    const forms = read(text);
+    const tops = forms.map(f => analyzeTop(f));
+    for (const t of tops) {
+      if (t.kind === 'define' || t.kind === 'struct') {
+        const names = t.kind === 'define' ? [t.name] : ['make-' + t.name, t.name + '?'].concat(t.fields.map(f => t.name + '-' + f));
+        for (const nm of names) {
+          if (PRIMS.has(nm) && t.kind === 'define') err(nm + ': Dieser Name ist bereits eine eingebaute Funktion und kann nicht neu definiert werden', t.nameSrc || t.src, 'Wähle einen anderen Namen, z. B. mein-' + nm + '.');
+          if (env.vars.has(nm)) err(nm + ': Dieser Name wurde bereits definiert. Jeder Name darf nur einmal definiert werden', t.nameSrc || t.src, 'Ändere die Definition im Editor und klicke auf Ausführen, oder wähle einen neuen Namen.');
+        }
+        if (t.kind === 'define') env.define(t.name, UNDEF);
+        try { runDef(t, env); } catch (e) { if (t.kind === 'define' && env.vars.get(t.name) === UNDEF) env.vars.delete(t.name); throw e; }
+        out.push({ kind: 'def', name: t.kind === 'define' ? t.name : 'make-' + t.name });
+      } else if (t.kind === 'test') {
+        let fail = null;
+        try { fail = runTest(t, env); } catch (e) { if (!e.isRacket) throw e; fail = 'Fehler während des Tests: ' + e.message; }
+        out.push({ kind: 'tests', total: 1, failed: fail ? 1 : 0, fails: fail ? [{ msg: fail }] : [] });
+      } else if (t.kind === 'expr') {
+        const v = evalTop(t.expr, env);
+        out.push({ kind: 'value', value: v, text: show(v), type: typeOf(v) });
+      }
+    }
+  } catch (e) {
+    if (e instanceof RangeError) e = new RacketError('Abbruch: Die Rekursion ist zu tief geworden (Speicher für Aufrufe voll)', null, 'Meist bedeutet das eine Endlos-Rekursion: Der Basisfall wird nie erreicht.');
+    if (!e.isRacket) { console.error(e); e = new RacketError('Interner Fehler: ' + e.message); }
+    out.push({ kind: 'error', msg: e.message, hint: e.hint });
+  }
+  return { out };
+}
 // Einen Ausdruck in einer Umgebung auswerten (für Übungsprüfungen)
 function evalIn(env, text) {
   SRC_TEXT = text; budget = 0;
@@ -1164,7 +1199,7 @@ function without(m, names) { if (!names.some(n => m.has(n))) return m; const m2 
 /* Export                                                              */
 /* ------------------------------------------------------------------ */
 G.Racket = {
-  run, evalIn, stepProgram, prettyHTML, show, typeOf, equal: equalV, read, OPT,
+  run, evalIn, interact, stepProgram, prettyHTML, show, typeOf, equal: equalV, read, OPT,
   isList, listToArr, Pair, EMPTY, Sym, Str, StructVal, Closure, Prim, isNum,
   KEYWORDS, PRIMS, LIMIT,
 };

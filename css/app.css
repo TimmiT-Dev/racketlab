@@ -366,7 +366,7 @@ table.t th{background:var(--p2)}
   .lhead h1{font-size:24px}
 }
 
-.hbar{flex-wrap:nowrap;overflow-x:auto}.hbar>*{flex:none}
+.hbar{flex-wrap:nowrap;overflow-x:auto;position:relative}.hbar>*{flex:none}
 .texp,.ctl,.trc{font-family:var(--font)}
 table.t button{white-space:nowrap}
 
@@ -397,7 +397,7 @@ table.t button{white-space:nowrap}
 #rail .logo .lam{transition:transform .15s}
 #rail .logo:hover .lam{transform:scale(1.06)}
 /* Schalter Autovervollständigung */
-.tgl{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mu);cursor:pointer;user-select:none;padding:4px 6px;border-radius:8px}
+.tgl{position:relative;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--mu);cursor:pointer;user-select:none;padding:4px 6px;border-radius:8px}
 .tgl:hover{color:var(--tx)}
 .tgl input{position:absolute;opacity:0;width:1px;height:1px}
 .tgl .sw{width:30px;height:17px;border-radius:9px;background:var(--p2);border:1px solid var(--bd2);position:relative;flex:none;transition:background .15s}
@@ -491,3 +491,19 @@ button.ico{padding-left:10px;padding-right:10px}
 .bauplan li{margin:3px 0}
 @media (max-width:600px){.www{grid-template-columns:1fr}}
 .tgls{display:inline-flex;align-items:center;gap:14px;flex-wrap:wrap}
+
+/* ---------- Eingabezeile der Konsole (Interaktionsfenster) ---------- */
+#repl{margin-top:10px;border-top:1px dashed var(--bd);padding-top:8px}
+#replLog .rin{display:flex;gap:8px;align-items:flex-start;margin:6px 0 2px;color:var(--tx)}
+#replLog .rin>span:last-child{white-space:pre-wrap;overflow-wrap:anywhere}
+#replLog .cl .pr{visibility:hidden}
+#replLog .rnote{margin:6px 0}
+.rp{color:var(--ac);font-weight:700;user-select:none}
+.replin{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--bd2);border-radius:8px;padding:2px 2px 2px 10px;background:var(--p3);margin-top:6px}
+.replin:focus-within{border-color:var(--ac)}
+.replin .rp{padding-top:9px}
+.replin #replEd{flex:1;min-width:0}
+.repl-ed .gut{display:none}
+.repl-ed,.repl-ed .scr{border:0!important;background:transparent!important;max-height:160px}
+.replhint{font:11.5px var(--font);color:var(--mu);margin-top:4px}
+@media(max-width:600px){.ctabs{overflow-x:auto;position:relative}.ctabs button{white-space:nowrap;flex:none}#runInfo{display:none}}
