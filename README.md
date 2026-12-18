@@ -27,8 +27,9 @@ und dann <http://localhost:8000> öffnen. (Direktes Öffnen von `index.html` per
 
 ## Veröffentlichen auf GitHub Pages
 
-Der Workflow in `.github/workflows/pages.yml` veröffentlicht die Seite bei jedem Push auf `main`.
-Einmalig im Repository unter **Settings → Pages → Build and deployment → Source** die Option **GitHub Actions** wählen.
+Live: <https://timmit-dev.github.io/racketlab/>
+
+Die Seite wird direkt aus dem Branch `main` (Ordner `/`) veröffentlicht – eingestellt unter **Settings → Pages → Deploy from a branch**. Jeder Push auf `main` aktualisiert sie automatisch; einen Build-Schritt gibt es nicht. Die Datei `.nojekyll` sorgt dafür, dass GitHub die Dateien unverändert ausliefert.
 
 ## Projektstruktur
 
