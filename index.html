@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>try{var t=localStorage.getItem('rkt-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RacketLab – Racket interaktiv lernen</title>
+<meta name="description" content="RacketLab: interaktiver Lerntrainer für die DrRacket-Lehrsprache „Zwischenstufe mit lambda“ – mit Interpreter im Browser, Ersetzungsmodell-Stepper, Lektionen, Escape Rooms und Probeklausur.">
+<meta name="theme-color" content="#4f74c9">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- Seitenleiste / Navigation -->
+<nav id="rail" aria-label="Hauptnavigation">
+  <div class="logo"><div class="lam">λ</div>RacketLab</div>
+  <button class="nav on" data-view="home" title="Editor (Home)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Editor</button>
+  <button class="nav" data-view="learn" title="Lernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5h7a3 3 0 013 3v12a2 2 0 00-2-2H2zM22 5h-7a3 3 0 00-3 3v12a2 2 0 012-2h8z"/></svg>Lernen</button>
+  <button class="nav" data-view="test" title="Test"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/></svg>Test</button>
+  <button class="nav" data-view="exam" title="Klausur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Klausur</button>
+  <div class="sp"></div>
+  <div class="xp" id="xpBox" title="Erfahrungspunkte"></div>
+  <button class="tool" id="bTheme" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" fill="currentColor"/></svg></button>
+  <button class="tool" id="bSettings" title="Einstellungen & Fortschritt" aria-label="Einstellungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+</nav>
+
+<div id="app">
+  <!-- ============ HOME: Editor ============ -->
+  <section class="view on" id="v-home">
+    <aside id="homeSide">
+      <div class="stabs"><button class="on" data-st="ref">Nachschlagewerk</button><button data-st="ex">Beispiele</button></div>
+      <input id="refQ" type="search" placeholder="Suchen (z. B. map, cond, first) …" aria-label="Nachschlagewerk durchsuchen">
+      <div id="refList"></div>
+    </aside>
+    <div class="vsplit" id="spSide" role="separator" aria-orientation="vertical" title="Ziehen zum Ändern der Breite"></div>
+    <div id="homeMain">
+      <div class="bar hbar">
+        <button id="bSide" class="ghost" title="Seitenleiste ein-/ausblenden">☰</button>
+        <button id="bRun" class="run" title="Ausführen (Strg/Cmd + Enter)">▶ Ausführen</button>
+        <button id="bStep" title="Auswertung Schritt für Schritt nach dem Ersetzungsmodell">⇥ Schritt für Schritt</button>
+        <button id="bEx">📚 Beispiele ▾</button>
+        <button id="bFmt" title="Code neu einrücken">⇤ Einrücken</button>
+        <button id="bReset" title="Editor zurücksetzen">↺ Zurücksetzen</button>
+        <span class="grow"></span>
+        <button id="bSave" class="ghost" title="Code kopieren">⧉ Code kopieren</button>
+        <button id="bOpen" class="ghost" title=".rkt-Datei öffnen">📂 Öffnen</button><input type="file" id="fIn" accept=".rkt,.txt,.scm" hidden>
+      </div>
+      <div id="edWrap"><div id="ed"></div></div>
+      <div class="hsplit" id="spCons" role="separator" aria-orientation="horizontal" title="Ziehen zum Ändern der Höhe"></div>
+      <div id="cons">
+        <div class="ctabs">
+          <button class="on" data-ct="out">Konsole</button><button data-ct="step">Schritte (Ersetzungsmodell)</button><button data-ct="trace">Aufrufe (Rekursion)</button><button data-ct="box">Liste zeichnen</button>
+          <span class="grow"></span><span class="mu" id="runInfo" style="font-size:12px;padding:0 8px 6px"></span>
+        </div>
+        <div class="cpane on" id="p-out"><div class="cinfo">Schreibe Racket-Code oben und klicke auf <b>▶ Ausführen</b> (oder <kbd>Strg</kbd>+<kbd>Enter</kbd>). Hier erscheinen Ergebnisse, Typen, Testergebnisse und verständliche Fehlermeldungen.</div></div>
+        <div class="cpane" id="p-step"></div>
+        <div class="cpane" id="p-trace"></div>
+        <div class="cpane" id="p-box"><div class="cinfo">Führe ein Programm aus, das eine Liste oder Struktur liefert, und klicke in der Konsole auf <b>▦ zeichnen</b>. Oder gib hier einen Ausdruck ein:</div><div class="row" style="display:flex;gap:6px;margin-top:6px"><input type="text" id="boxIn" style="flex:1;font-family:var(--mono)" value="(list 1 (list 2 3) 4)" aria-label="Ausdruck für das Diagramm"><button id="boxGo" class="sm pri">zeichnen</button></div><div id="boxOut" style="margin-top:8px"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ LERNEN ============ -->
+  <section class="view" id="v-learn">
+    <aside id="learnSide">
+      <div class="top"><h2 style="font-size:17px">Lernpfad</h2><div class="prog"><i id="lpBar"></i></div><div class="mu" id="lpTxt" style="font-size:12.5px"></div>
+        <div style="display:flex;gap:6px;margin-top:8px"><button class="sm" id="bRooms">🔐 Escape Rooms</button><button class="sm" id="bReview">↻ Wiederholen</button></div></div>
+      <div id="chapList"></div>
+    </aside>
+    <div id="lesson"></div>
+  </section>
+
+  <!-- ============ TEST ============ -->
+  <section class="view" id="v-test"><div class="scroll" id="testRoot"></div></section>
+
+  <!-- ============ KLAUSUR ============ -->
+  <section class="view" id="v-exam"><div class="scroll" id="examRoot"></div></section>
+</div>
+
+<div id="exMenu" role="menu"></div>
+<div id="dlg" role="dialog" aria-modal="true"><div class="box"><div class="dh"><h2 id="dlgT"></h2><button id="dlgX" class="ghost" aria-label="Schließen">✕</button></div><div class="db" id="dlgB"></div></div></div>
+<div id="toast" aria-live="polite"></div>
+
+<script src="js/racket.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/viz.js"></script>
+<script src="js/content/reference.js"></script>
+<script src="js/content/examples.js"></script>
+<script src="js/content/k01-04.js"></script>
+<script src="js/content/k05-06.js"></script>
+<script src="js/content/k07.js"></script>
+<script src="js/content/k08-09.js"></script>
+<script src="js/content/k10.js"></script>
+<script src="js/content/rooms.js"></script>
+<script src="js/content/exam.js"></script>
+<script src="js/store.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/exam-view.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
