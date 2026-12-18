@@ -3,6 +3,13 @@
    Bei jedem Update: neuen Eintrag OBEN anfügen und die Nummer um 1 erhöhen.
    ===================================================================== */
 window.VERSIONS = [
+  { v: 4, date: '18.12.2026', items: [
+    'Lernmodus: Jede der 29 Lektionen beginnt jetzt mit „Einfach erklärt“: Was ist das? Warum braucht man das? Wofür nutzt man das? Alltagsbeispiel.',
+    'Zu jedem Thema ein fester Bauplan („So ist es aufgebaut“) mit kurzen Regeln und Beispielen, bei denen jeder Code-Bestandteil einzeln erklärt wird.',
+    'Neu: „Kurz checken“ mit über 130 einfachen Aufwärmaufgaben (z. B. „Was macht cons?“) vor der Erklärung auf Vorlesungsniveau. Sie geben ein paar XP und zählen nicht für Abschluss oder Ampel.',
+    'Die bisherige Erklärung heißt jetzt „Genauer erklärt (Vorlesungsniveau)“.',
+    'Editor: Schalter „Klammern automatisch schließen“ (standardmäßig an). Tippst du ( [ { oder ", wird das Gegenstück gleich mit eingefügt.',
+  ] },
   { v: 3, date: '18.12.2026', items: [
     'Gespeicherte .rkt-Dateien bekommen den Metadaten-Kopf von DrRacket („Zwischenstufe mit lambda“) – DrRacket erkennt die Sprache jetzt automatisch.',
     'Ampel-Karte: XP lassen sich mit Rückfrage auf 0 zurücksetzen (Lernfortschritt und Abzeichen bleiben).',

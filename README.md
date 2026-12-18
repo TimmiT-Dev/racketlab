@@ -5,11 +5,13 @@ Interaktiver Lerntrainer für die DrRacket-Lehrsprache **„Zwischenstufe mit la
 ## Funktionen
 
 - **Editor mit Interpreter**: Racket-Code schreiben und mit <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> ausführen, inkl. `check-expect`-Tests und verständlicher Fehlermeldungen
+- **Klammern automatisch schließen** (Schalter über dem Editor, standardmäßig an): `(` tippen ergibt `()`, der Cursor steht dazwischen
 - **Farbige Klammerpaare**: zusammengehörige `()`, `[]`, `{}` in derselben Farbe, fehlende, überzählige oder falsch geschlossene Klammern rot markiert (auch in der Zeilennummer)
 - **Auto-Vervollständigung** (standardmäßig aus, Schalter über dem Editor): Vorschläge für Sprachelemente, eingebaute und eigene Funktionen; <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Enter</kbd>/<kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Strg</kbd> + <kbd>Leertaste</kbd>
 - **`.rkt`-Dateien speichern und öffnen**: <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> speichert (beim ersten Mal mit Speichern-Dialog, danach in dieselbe Datei; in Browsern ohne File System Access API als Download), <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>O</kbd> öffnet; Dateiname und „nicht gespeichert“-Hinweis im Editor
 - **Ersetzungsmodell wie in Foliensatz 4**: Ausgangsausdruck und jede Umformung mit „=“ untereinander, der zu ersetzende Teilausdruck fett – Schritt für Schritt aufdeckbar, alle Schritte bleiben stehen
 - **Aufrufstapel-Animation** für Rekursion und **Box-Diagramme** für Listen und Strukturen
+- **Einfach erklärt** am Anfang jeder Lektion: Was ist das? Warum? Wofür? Alltagsbeispiel, fester Bauplan mit kurzen Regeln, jeder Code-Bestandteil einzeln erklärt; danach einfache Aufwärmaufgaben (`js/content/easy-*.js`)
 - **Lernpfad** mit Kapiteln zu Listen, Rekursion, akkumulierenden Parametern und Funktionen höherer Ordnung
 - **Quiz, Programmieraufgaben und Escape Rooms**
 - **Probeklausur** mit Zeitlimit

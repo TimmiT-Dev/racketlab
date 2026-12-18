@@ -139,7 +139,8 @@ function reindent(text) {
 }
 
 /* ---------- Einstellungen & Vorschlagsliste für die Auto-Vervollständigung ---------- */
-const SETTINGS = { autocomplete: false };
+const SETTINGS = { autocomplete: false, autoClose: true };
+function setAutoClose(on) { SETTINGS.autoClose = !!on; }
 const EDITORS = new Set();
 function setAutocomplete(on) { SETTINGS.autocomplete = !!on; if (!on) EDITORS.forEach(ed => ed.acHide()); }
 const EXTRA = ['else', 'empty', '#true', '#false', 'true', 'false'];
@@ -247,23 +248,25 @@ class CodeEditor {
       else ta.setSelectionRange(ls, ls + repl.length);
       return;
     }
-    if (this.o.autoClose && OPEN[e.key] && !e.ctrlKey && !e.metaKey) {
+    if (this.closeOn() && OPEN[e.key] && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const sel = v.slice(s, en);
       this.edit(s, en, e.key + sel + OPEN[e.key], s + 1, s + 1 + sel.length); return;
     }
-    if (this.o.autoClose && CLOSE[e.key] && s === en && v[s] === e.key) {
+    if (this.closeOn() && CLOSE[e.key] && s === en && v[s] === e.key) {
       // nur überspringen, wenn die Klammern insgesamt ausgeglichen sind
       let d = 0; for (const tk of tokenize(v)) { if (tk.t === 'op') d++; else if (tk.t === 'cl') d--; }
       if (d === 0) { e.preventDefault(); ta.setSelectionRange(s + 1, s + 1); this.renderMatch(); return; }
     }
-    if (this.o.autoClose && e.key === '"' && s === en) {
+    if (this.closeOn() && e.key === '"' && s === en) {
       e.preventDefault();
       if (v[s] === '"') { ta.setSelectionRange(s + 1, s + 1); return; }
       this.edit(s, en, '""', s + 1); return;
     }
-    if (e.key === 'Backspace' && s === en && s > 0 && OPEN[v[s - 1]] === v[s]) { e.preventDefault(); this.edit(s - 1, s + 1, ''); return; }
+    if (this.closeOn() && e.key === 'Backspace' && s === en && s > 0 && OPEN[v[s - 1]] === v[s]) { e.preventDefault(); this.edit(s - 1, s + 1, ''); return; }
   }
+  /* Klammern automatisch schließen (Schalter, standardmäßig an) */
+  closeOn() { return this.o.autoClose && SETTINGS.autoClose; }
   /* ---------- Auto-Vervollständigung (standardmäßig aus) ---------- */
   acOn() { return !this.o.readOnly && this.o.autocomplete !== false && SETTINGS.autocomplete; }
   acPrefix() {
@@ -322,5 +325,5 @@ class CodeEditor {
 /* Statischer, eingefärbter Code (für Lektionen) */
 function codeHTML(code) { return highlight(code); }
 
-G.RktEditor = { CodeEditor, highlight, codeHTML, tokenize, reindent, indentAt, esc, bracketInfo, SETTINGS, setAutocomplete, completions };
+G.RktEditor = { CodeEditor, highlight, codeHTML, tokenize, reindent, indentAt, esc, bracketInfo, SETTINGS, setAutocomplete, setAutoClose, completions };
 })(window);

@@ -229,6 +229,8 @@ document.addEventListener('keydown', e => {
 fileUI();
 
 /* ---------------- Auto-Vervollständigung (Schalter, standardmäßig aus) ---------------- */
+$('bcTgl').checked = S.autoClose !== false; G.RktEditor.setAutoClose(S.autoClose !== false);
+$('bcTgl').onchange = e => { S.autoClose = e.target.checked; G.RktEditor.setAutoClose(S.autoClose); St.save(); St.toast(S.autoClose ? 'Klammern werden automatisch geschlossen: ( tippen ergibt ()' : 'Klammern automatisch schließen ausgeschaltet – du tippst jede Klammer selbst'); ed.focus(); };
 $('acTgl').checked = !!S.autocomplete; G.RktEditor.setAutocomplete(!!S.autocomplete);
 $('acTgl').onchange = e => { S.autocomplete = e.target.checked; G.RktEditor.setAutocomplete(S.autocomplete); St.save(); St.toast('Autovervollständigung ' + (S.autocomplete ? 'eingeschaltet – Vorschläge ab 2 Zeichen, Strg+Leertaste öffnet die Liste' : 'ausgeschaltet')); ed.focus(); };
 $('boxGo').onclick = () => { const r = R.run($('boxIn').value); const o = $('boxOut'); o.innerHTML = ''; const v = r.out.find(x => x.kind === 'value'); if (r.error) o.appendChild(V.renderOutput(r)); else if (v && (v.value instanceof R.Pair || v.value instanceof R.StructVal)) o.appendChild(V.boxView(v.value)); else o.innerHTML = '<div class="cinfo">Das Ergebnis ist keine Liste/Struktur: ' + V.ov(v ? v.text : '–') + '</div>'; };
