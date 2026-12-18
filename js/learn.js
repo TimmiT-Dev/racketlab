@@ -19,39 +19,71 @@ function chapDone(c) { return c.lessons.every(lessonDone); }
 function chapUnlocked(c) { if (S.unlockAll || S.unlock[c.id]) return true; const i = CH.indexOf(c); return i === 0 || chapDone(CH[i - 1]); }
 
 /* ---------------- Fortschritts-Ampel ---------------- */
+/* Die Ampel kann zurückgesetzt werden (S.amp). Danach zählt sie nur noch, was seit dem
+   Zurücksetzen bearbeitet wurde. XP, abgeschlossene Lektionen usw. bleiben unberührt. */
+function ampSrc() { return S.amp || S; }
+function ampRecord(kind, id, val) { if (!S.amp) return; const a = S.amp; if (kind === 'wrong') { a.wrong[id] = (a.wrong[id] || 0) + 1; return; } if (kind === 'quiz') delete a.wrong[id]; a[kind][id] = val === undefined ? true : val; }
+function ampEmpty() { const a = S.amp; return !!a && !a.exam && ['done', 'ex', 'exSol', 'quiz', 'wrong'].every(k => !Object.keys(a[k]).length); }
+function resetAmpel() { S.amp = { since: new Date().toLocaleDateString('de-DE'), done: {}, ex: {}, exSol: {}, quiz: {}, wrong: {}, exam: null }; St.save(); }
 function chapScore(c) {
+  const src = ampSrc();
   const ls = c.lessons, nL = ls.length;
   const exs = [].concat(...ls.map(l => l.exercises || [])), qs = [].concat(...ls.map(l => (l.quiz || []).map((_, k) => l.id + '-q' + k)));
-  const lf = ls.filter(lessonDone).length / nL;
-  const ef = exs.length ? exs.reduce((a, e) => a + (S.ex[e.id] ? 1 : S.exSol[e.id] ? 0.4 : 0), 0) / exs.length : lf;
-  const qf = qs.length ? qs.filter(q => S.quiz[q]).length / qs.length : lf;
-  const open = qs.filter(q => S.wrong[q]).length;
+  const lf = ls.filter(l => src.done[l.id]).length / nL;
+  const ef = exs.length ? exs.reduce((a, e) => a + (src.ex[e.id] ? 1 : src.exSol[e.id] ? 0.4 : 0), 0) / exs.length : lf;
+  const qf = qs.length ? qs.filter(q => src.quiz[q]).length / qs.length : lf;
+  const open = qs.filter(q => src.wrong[q]).length;
   const score = Math.max(0, 0.4 * lf + 0.35 * ef + 0.25 * qf - 0.03 * open);
   return { score, lf, ef, qf, open };
 }
-const COLOR = sc => sc >= 0.75 ? 'gruen' : sc >= 0.4 ? 'gelb' : 'rot';
-const CTXT = { rot: 'Rot – noch nicht klausurbereit', gelb: 'Gelb – auf einem guten Weg', gruen: 'Grün – klausurbereit' };
+const COLOR = sc => ampEmpty() ? 'neutral' : sc >= 0.75 ? 'gruen' : sc >= 0.4 ? 'gelb' : 'rot';
+const CTXT = { rot: 'Rot – noch nicht klausurbereit', gelb: 'Gelb – auf einem guten Weg', gruen: 'Grün – klausurbereit', neutral: 'Neutral – noch keine neue Einschätzung' };
 function readiness() {
   const per = CH.map(c => Object.assign({ c }, chapScore(c)));
   const tot = per.reduce((a, p) => a + p.c.lessons.length, 0);
   let score = per.reduce((a, p) => a + p.score * p.c.lessons.length, 0) / tot;
-  if (S.exam) score = 0.7 * score + 0.3 * (S.exam.total / 90);
+  const ex = ampSrc().exam;
+  if (ex) score = 0.7 * score + 0.3 * (ex.total / 90);
   const weakest = per.filter(p => p.score < 0.75).sort((a, b) => a.score - b.score)[0] || null;
-  return { score, color: COLOR(score), per, weakest };
+  return { score, color: COLOR(score), per, weakest, neutral: ampEmpty() };
 }
-function lamp(color, size) { size = size || 14; return '<span class="amp" style="--s:' + size + 'px" title="' + CTXT[color] + '"><i class="r' + (color === 'rot' ? ' on' : '') + '"></i><i class="y' + (color === 'gelb' ? ' on' : '') + '"></i><i class="g' + (color === 'gruen' ? ' on' : '') + '"></i></span>'; }
-function ampelCard() {
+function lamp(color, size) { size = size || 14; return '<span class="amp' + (color === 'neutral' ? ' neutral' : '') + '" style="--s:' + size + 'px" title="' + CTXT[color] + '"><i class="r' + (color === 'rot' ? ' on' : '') + '"></i><i class="y' + (color === 'gelb' ? ' on' : '') + '"></i><i class="g' + (color === 'gruen' ? ' on' : '') + '"></i></span>'; }
+function ampelCard(opts) {
+  opts = opts || {};
   const r = readiness();
   const d = el('div', { class: 'card ampcard' });
-  d.innerHTML = '<div class="ampbig">' + lamp(r.color, 30) + '</div><div style="flex:1;min-width:0"><div class="mu" style="font-size:12.5px">Deine Klausur-Ampel</div><h3 style="font-size:20px">' + CTXT[r.color] + ' · ' + Math.round(100 * r.score) + ' %</h3><div class="mu" style="font-size:13.5px;margin:2px 0 8px">Berechnet aus abgeschlossenen Lektionen (40 %), gelösten Übungen (35 %) und richtig beantworteten Quizfragen (25 %); offene Fehler in der Wiederholungsliste ziehen etwas ab' + (S.exam ? ', die Probeklausur zählt 30 % mit' : '') + '. Grün ab 75 %, Gelb ab 40 %.</div>' +
+  const exNow = ampSrc().exam;
+  d.innerHTML = '<div class="ampbig">' + lamp(r.color, 30) + '</div><div style="flex:1;min-width:0"><div class="mu" style="font-size:12.5px">Deine Klausur-Ampel</div><h3 style="font-size:20px">' + CTXT[r.color] + (r.neutral ? '' : ' · ' + Math.round(100 * r.score) + ' %') + '</h3><div class="mu" style="font-size:13.5px;margin:2px 0 8px">' +
+    (S.amp ? '<b>Neu eingeschätzt seit ' + esc(S.amp.since) + ':</b> Die Ampel zählt nur, was du seitdem bearbeitet hast – Lektionen erneut bestätigen, Übungen lösen, Quizfragen beantworten, Probeklausur. ' + (r.neutral ? 'Bisher ist noch nichts dazugekommen, deshalb ist sie neutral. ' : '') : '') +
+    'Berechnet aus abgeschlossenen Lektionen (40 %), gelösten Übungen (35 %) und richtig beantworteten Quizfragen (25 %); offene Fehler in der Wiederholungsliste ziehen etwas ab' + (exNow ? ', die Probeklausur zählt 30 % mit' : '') + '. Grün ab 75 %, Gelb ab 40 %.</div>' +
     '<div class="ampgrid">' + r.per.map(p => '<button class="ampch" data-c="' + p.c.id + '" title="Lektionen ' + Math.round(100 * p.lf) + ' % · Übungen ' + Math.round(100 * p.ef) + ' % · Quiz ' + Math.round(100 * p.qf) + ' %">' + lamp(COLOR(p.score), 10) + '<span>' + p.c.no + '. ' + esc(p.c.title) + '</span><b>' + Math.round(100 * p.score) + ' %</b></button>').join('') + '</div>' +
-    (r.weakest ? '<div style="margin-top:8px;font-size:14px">Empfehlung: Arbeite als Nächstes an <b>Kapitel ' + r.weakest.c.no + ' · ' + esc(r.weakest.c.title) + '</b>' + (r.weakest.open ? ' (' + r.weakest.open + ' Fragen in der Wiederholung)' : '') + '.</div>' : '<div style="margin-top:8px">Alle Kapitel grün – jetzt die Probeklausur unter Zeitdruck schreiben!</div>') + '</div>';
-  d.querySelectorAll('.ampch').forEach(b => b.onclick = () => { const c = CH.find(x => x.id === b.dataset.c); chapUnlocked(c) ? openLesson(c.lessons.find(l => !lessonDone(l)) || c.lessons[0]) : lockedInfo(c); });
+    (r.neutral ? '' : r.weakest ? '<div style="margin-top:8px;font-size:14px">Empfehlung: Arbeite als Nächstes an <b>Kapitel ' + r.weakest.c.no + ' · ' + esc(r.weakest.c.title) + '</b>' + (r.weakest.open ? ' (' + r.weakest.open + ' Fragen in der Wiederholung)' : '') + '.</div>' : '<div style="margin-top:8px">Alle Kapitel grün – jetzt die Probeklausur unter Zeitdruck schreiben!</div>') +
+    '<div class="amprow"><button class="sm" data-amp="reset" title="Lernstand neu einschätzen – XP und Fortschritt bleiben erhalten">↺ Ampel zurücksetzen</button>' + (S.amp ? '<button class="sm ghost" data-amp="undo" title="Ampel wieder aus dem gesamten bisherigen Fortschritt berechnen">Gesamten Fortschritt wieder einrechnen</button>' : '') + '</div><div class="ampconfirm hidden"></div></div>';
+  d.querySelectorAll('.ampch').forEach(b => b.onclick = () => { const c = CH.find(x => x.id === b.dataset.c); if (opts.onNavigate) opts.onNavigate(); chapUnlocked(c) ? chapterPage(c) : lockedInfo(c); });
+  const redraw = () => { const nd = ampelCard(opts); d.replaceWith(nd); if (opts.onChange) opts.onChange(); renderNav(); };
+  const cf = d.querySelector('.ampconfirm');
+  d.querySelector('[data-amp=reset]').onclick = () => {
+    cf.classList.remove('hidden');
+    cf.innerHTML = '<div class="callout warn"><b>Ampel wirklich zurücksetzen?</b>Die Ampel startet wieder neutral und berücksichtigt danach nur noch, was du ab jetzt bearbeitest. <b>Deine XP, abgeschlossenen Lektionen, gelösten Aufgaben, Abzeichen und Testergebnisse bleiben vollständig erhalten.</b><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button class="sm ghost" data-c="no">Abbrechen</button><button class="sm pri" data-c="yes">Ja, zurücksetzen</button></div></div>';
+    cf.querySelector('[data-c=no]').onclick = () => { cf.classList.add('hidden'); cf.innerHTML = ''; };
+    cf.querySelector('[data-c=yes]').onclick = () => { resetAmpel(); St.toast('Ampel zurückgesetzt – dein Fortschritt und deine XP bleiben erhalten'); redraw(); };
+  };
+  const ub = d.querySelector('[data-amp=undo]'); if (ub) ub.onclick = () => { S.amp = null; St.save(); St.toast('Ampel berechnet sich wieder aus dem gesamten Fortschritt'); redraw(); };
   return d;
 }
 
 /* ---------------- Navigation links ---------------- */
 let cur = null;
+let page = null; // aktuell angezeigte Unterseite: {kind: 'overview'|'chapter'|'lesson'|'rooms'|'review', id}
+function setPage(kind, id) { page = { kind, id }; if (G.App && G.App.route) G.App.route(kind === 'overview' ? 'learn' : kind === 'lesson' ? id : kind === 'chapter' ? 'learn/' + id : 'learn/' + kind); }
+/* Zurück-Leiste mit Brotkrumen: crumbs = [[Text, Funktion|null], …] */
+function backBar(label, onBack, crumbs) {
+  const b = el('div', { class: 'backbar' });
+  b.innerHTML = '<button class="back" title="Zurück: ' + esc(label) + '">← ' + esc(label) + '</button><nav class="crumbs" aria-label="Brotkrumen">' + crumbs.map((c, k) => (k ? '<span class="sep">›</span>' : '') + (c[1] ? '<a href="#" data-k="' + k + '">' + esc(c[0]) + '</a>' : '<span aria-current="page">' + esc(c[0]) + '</span>')).join('') + '</nav>';
+  b.querySelector('.back').onclick = onBack;
+  b.querySelectorAll('a[data-k]').forEach(a => a.onclick = e => { e.preventDefault(); crumbs[+a.dataset.k][1](); });
+  return b;
+}
 function renderNav() {
   const L = $('chapList'); L.innerHTML = '';
   const nl = LESSONS.length, dn = LESSONS.filter(lessonDone).length;
@@ -65,19 +97,20 @@ function renderNav() {
       const li = el('li'); const b = el('button', { class: cur === l ? 'on' : '' }, '<span class="ck' + (lessonDone(l) ? ' ok' : '') + '"></span><span>' + esc(l.title) + '</span>' + (l.exam ? '<span class="er" title="Besonders klausurrelevant">Klausur</span>' : ''));
       b.onclick = () => openLesson(l); li.appendChild(b); ul.appendChild(li);
     });
-    d.querySelector('.ch').onclick = () => { if (!un) return lockedInfo(c); ul.classList.toggle('hidden'); };
+    d.querySelector('.ch').onclick = () => { if (!un) return lockedInfo(c); ul.classList.toggle('hidden'); d.querySelector('.ch').setAttribute('aria-expanded', !ul.classList.contains('hidden')); };
+    if (un) { const li = el('li'); const ob = el('button', { class: 'chov' + (page && page.kind === 'chapter' && page.id === c.id ? ' on' : '') }, '<span>☰ Kapitelübersicht</span>'); ob.onclick = () => chapterPage(c); li.appendChild(ob); ul.insertBefore(li, ul.firstChild); }
     d.appendChild(ul); L.appendChild(d);
   });
 }
 function lockedInfo(c) {
   const i = CH.indexOf(c);
   const b = St.dialog('Kapitel ' + c.no + ' ist noch gesperrt', '<p>Schließe zuerst alle Lektionen aus <b>Kapitel ' + CH[i - 1].no + ': ' + esc(CH[i - 1].title) + '</b> ab. Die Kapitel bauen aufeinander auf.</p><p class="mu">Du kannst es trotzdem jetzt öffnen – z. B. wenn du ein Thema gezielt wiederholen willst.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="lN">Abbrechen</button><button class="pri" id="lY">Trotzdem freischalten</button></div>');
-  b.querySelector('#lN').onclick = St.closeDialog; b.querySelector('#lY').onclick = () => { S.unlock[c.id] = true; St.save(); St.closeDialog(); openLesson(c.lessons[0]); };
+  b.querySelector('#lN').onclick = St.closeDialog; b.querySelector('#lY').onclick = () => { S.unlock[c.id] = true; St.save(); St.closeDialog(); chapterPage(c); };
 }
 
 /* ---------------- Startseite Lernen ---------------- */
 function overview() {
-  cur = null; renderNav();
+  cur = null; setPage('overview'); renderNav();
   const P = $('lesson'); P.innerHTML = '';
   const w = el('div', { class: 'lwrap' });
   const next = LESSONS.find(l => !lessonDone(l) && chapUnlocked(l.ch)) || LESSONS[0];
@@ -87,13 +120,45 @@ function overview() {
   CH.forEach(c => {
     const dn = c.lessons.filter(lessonDone).length;
     const k = el('div', { class: 'card', style: 'cursor:pointer' }, '<div class="mu" style="font-size:12px">Kapitel ' + c.no + ' · Folien ' + esc(c.slides) + '</div><h3>' + esc(c.title) + '</h3><div class="mu" style="font-size:13.5px">' + esc(c.sub) + '</div><div class="prog" style="height:6px;border-radius:4px;background:var(--p2);margin-top:10px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(100 * dn / c.lessons.length) + '%;background:var(--ok)"></i></div><div class="mu" style="font-size:12px;margin-top:4px">' + (chapUnlocked(c) ? dn + '/' + c.lessons.length + ' Lektionen' : '🔒 gesperrt') + '</div>');
-    k.onclick = () => chapUnlocked(c) ? openLesson(c.lessons.find(l => !lessonDone(l)) || c.lessons[0]) : lockedInfo(c);
+    k.onclick = () => chapUnlocked(c) ? chapterPage(c) : lockedInfo(c);
+    k.tabIndex = 0; k.setAttribute('role', 'button'); k.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); k.onclick(); } };
     cards.appendChild(k);
   });
   w.appendChild(cards); P.appendChild(w); P.scrollTop = 0;
   w.querySelector('#goNext').onclick = () => openLesson(next);
   w.querySelector('#goRooms').onclick = rooms; w.querySelector('#goRev').onclick = review;
   const gu = w.querySelector('#goUnl'); if (gu) gu.onclick = () => { S.unlockAll = true; St.save(); overview(); };
+}
+
+/* ---------------- Kapitelübersicht (ein Lernpfad) ---------------- */
+function chapterPage(c) {
+  if (!chapUnlocked(c)) return lockedInfo(c);
+  cur = null; setPage('chapter', c.id); renderNav();
+  const P = $('lesson'); P.innerHTML = ''; P.scrollTop = 0;
+  const mb = el('button', { class: 'sm mobnav' }, '☰ Lernpfad'); mb.onclick = () => $('learnSide').classList.toggle('hide'); P.appendChild(mb);
+  const w = el('div', { class: 'lwrap' });
+  w.appendChild(backBar('Alle Lernpfade', overview, [['Lernen', overview], ['Kapitel ' + c.no + ': ' + c.title, null]]));
+  const dn = c.lessons.filter(lessonDone).length, sc = chapScore(c);
+  const next = c.lessons.find(l => !lessonDone(l)) || c.lessons[0];
+  const h = el('div', { class: 'lhead' });
+  h.innerHTML = '<div class="kick">Kapitel ' + c.no + ' von ' + CH.length + ' · Folien ' + esc(c.slides) + '</div><h1>' + esc(c.title) + '</h1><div class="goal">' + esc(c.sub) + '</div><div class="prog" style="height:8px;border-radius:4px;background:var(--p2);margin-top:12px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(100 * dn / c.lessons.length) + '%;background:var(--ok)"></i></div><div class="mu" style="font-size:13px;margin-top:4px">' + dn + ' von ' + c.lessons.length + ' Lektionen abgeschlossen · Ampel: ' + lamp(COLOR(sc.score), 9) + ' ' + (ampEmpty() ? 'neutral' : Math.round(100 * sc.score) + ' %') + '</div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="cNext">' + (dn === c.lessons.length ? 'Wiederholen: ' : dn ? 'Weiterlernen: ' : 'Starten: ') + esc(next.title) + ' →</button></div>';
+  h.querySelector('#cNext').onclick = () => openLesson(next);
+  w.appendChild(h);
+  const list = el('div', { class: 'lessonlist' });
+  c.lessons.forEach((l, k) => {
+    const b = el('button', { class: 'lcard' + (lessonDone(l) ? ' done' : '') }, '<span class="ck' + (lessonDone(l) ? ' ok' : '') + '"></span><span class="lt"><small>Lektion ' + (k + 1) + (l.slides ? ' · Folien ' + esc(l.slides) : '') + '</small><b>' + esc(l.title) + '</b></span>' + (l.exam ? '<span class="er" title="Besonders klausurrelevant">Klausur</span>' : '') + '<span class="mu">' + (lessonDone(l) ? 'abgeschlossen' : 'offen') + ' →</span>');
+    b.onclick = () => openLesson(l);
+    list.appendChild(b);
+  });
+  w.appendChild(list);
+  const i = CH.indexOf(c);
+  const nav = el('div', { class: 'lfoot' });
+  nav.innerHTML = '<button class="ghost" id="cPrev"' + (i ? '' : ' disabled') + '>← ' + (i ? 'Kapitel ' + CH[i - 1].no : 'Kapitel') + '</button><button class="ghost" id="cAll">Alle Lernpfade</button><button id="cNx"' + (i < CH.length - 1 ? '' : ' disabled') + '>' + (i < CH.length - 1 ? 'Kapitel ' + CH[i + 1].no : 'Kapitel') + ' →</button>';
+  nav.querySelector('#cAll').onclick = overview;
+  if (i) nav.querySelector('#cPrev').onclick = () => chapterPage(CH[i - 1]);
+  if (i < CH.length - 1) nav.querySelector('#cNx').onclick = () => chapterPage(CH[i + 1]);
+  w.appendChild(nav);
+  P.appendChild(w);
 }
 
 /* ---------------- Blöcke rendern ---------------- */
@@ -182,6 +247,7 @@ function exercise(ex, opts) {
     resEl.innerHTML = '';
     if (r.ok) {
       resEl.appendChild(el('div', { class: 'cok' }, '<b>Richtig gelöst!</b> Alle ' + r.tests.length + ' automatischen Tests bestanden.' + (ex.after ? '<div style="margin-top:4px">' + ex.after + '</div>' : '')));
+      ampRecord('ex', id);
       if (!S.ex[id]) { S.ex[id] = true; St.save(); St.addXP(S.exSol[id] ? 5 : (ex.xp || 20), 'Aufgabe gelöst'); St.badge('firstex'); if (Object.keys(S.ex).length >= 10) St.badge('ex10'); d.querySelector('.exh span').outerHTML = '<span class="badge-ok">gelöst ✓</span>'; }
       opts.onSolved && opts.onSolved();
     } else {
@@ -203,7 +269,7 @@ function exercise(ex, opts) {
     else if (a === 'hint') { if (!ex.hints || !ex.hints.length) { hintsEl.innerHTML = '<div class="callout tip"><b>Hinweis</b>Lies die Aufgabe noch einmal genau und denke an die Funktionsschablone aus der Lektion.</div>'; return; } if (hintN < ex.hints.length) hintN++; hintsEl.innerHTML = ex.hints.slice(0, hintN).map((h, k) => '<div class="callout tip"><b>Hinweis ' + (k + 1) + ' von ' + ex.hints.length + '</b>' + h + '</div>').join(''); }
     else if (a === 'sol') {
       if (tries < 3 && !S.ex[id] && !e.target.dataset.c) { e.target.dataset.c = 1; e.target.textContent = 'Wirklich? Erst selbst probieren lohnt sich! (nochmal klicken)'; return; }
-      S.exSol[id] = true; St.save(); opts.onSolution && opts.onSolution();
+      S.exSol[id] = true; ampRecord('exSol', id); St.save(); opts.onSolution && opts.onSolution();
       const s = el('div', { class: 'sol' }, '<b>Musterlösung</b><pre>' + hl(ex.solution) + '</pre>' + (ex.explain ? '<div>' + ex.explain + '</div>' : '') + '<button class="sm">In meinen Editor übernehmen</button>');
       s.querySelector('button').onclick = () => { ed.value = ex.solution; };
       hintsEl.appendChild(s); e.target.textContent = 'Musterlösung';
@@ -327,8 +393,8 @@ function quiz(item, opts) {
   return { el: d, finish, answered: () => answered() };
 }
 function quizRecord(qid, ok) {
-  if (ok) { if (!S.quiz[qid]) { S.quiz[qid] = true; St.addXP(5, 'Quiz'); } delete S.wrong[qid]; }
-  else { S.wrong[qid] = (S.wrong[qid] || 0) + 1; }
+  if (ok) { if (!S.quiz[qid]) { S.quiz[qid] = true; St.addXP(5, 'Quiz'); } delete S.wrong[qid]; ampRecord('quiz', qid); }
+  else { S.wrong[qid] = (S.wrong[qid] || 0) + 1; ampRecord('wrong', qid); }
   St.save();
 }
 
@@ -336,14 +402,14 @@ function quizRecord(qid, ok) {
 const SECS = [['explain', 'Einfache Erklärung'], ['syntax', 'Syntax verstehen'], ['steps', 'Code Schritt für Schritt ausführen'], ['mistakes', 'Häufige Fehler'], ['exercises', 'Interaktive Übung'], ['quiz', 'Wissensüberprüfung'], ['summary', 'Zusammenfassung']];
 function openLesson(l) {
   if (!chapUnlocked(l.ch)) return lockedInfo(l.ch);
-  cur = l; renderNav();
-  try { history.replaceState(null, '', '#' + l.id); } catch (e) { }
+  cur = l; setPage('lesson', l.id); renderNav();
   const P = $('lesson'); P.innerHTML = ''; P.scrollTop = 0;
   const w = el('div', { class: 'lwrap' });
   if (innerWidth < 820) $('learnSide').classList.add('hide');
   const mb = el('button', { class: 'sm mobnav' }, '☰ Lernpfad'); mb.onclick = () => $('learnSide').classList.toggle('hide'); P.appendChild(mb);
   const idx = LESSONS.indexOf(l);
   w.innerHTML = '<div class="lhead"><div class="kick">Kapitel ' + l.ch.no + ' · ' + esc(l.ch.title) + ' · Lektion ' + (l.ch.lessons.indexOf(l) + 1) + '/' + l.ch.lessons.length + (l.slides ? ' · Folien ' + esc(l.slides) : '') + (l.exam ? ' · <span style="color:var(--er)">klausurrelevant</span>' : '') + '</div><h1>' + esc(l.title) + '</h1><div class="goal"><b>1 · Lernziel:</b> ' + l.goal + '</div><div class="lnav">' + SECS.map(([k, t], i) => l[k] && (l[k].length) ? '<a href="#s-' + k + '">' + (i + 2) + ' ' + t + '</a>' : '').join('') + '</div></div>';
+  w.insertBefore(backBar('Kapitel ' + l.ch.no + ': ' + l.ch.title, () => chapterPage(l.ch), [['Lernen', overview], ['Kapitel ' + l.ch.no + ': ' + l.ch.title, () => chapterPage(l.ch)], [l.title, null]]), w.firstChild);
   const qids = (l.quiz || []).map((_, k) => l.id + '-q' + k);
   const answeredQ = new Set();
   SECS.forEach(([k, t], i) => {
@@ -366,16 +432,20 @@ function openLesson(l) {
     const exOk = (l.exercises || []).every(ex => S.ex[ex.id] || S.exSol[ex.id]);
     const qOk = (l.quiz || []).every((_, j) => answeredQ.has(j) || S.quiz[qids[j]]);
     const done = lessonDone(l);
-    foot.innerHTML = '<button class="ghost" id="lPrev"' + (idx ? '' : ' disabled') + '>← zurück</button><div class="checklist"><span>' + (exOk ? '✅' : '⬜') + ' Übungen</span><span>' + (qOk ? '✅' : '⬜') + ' Quiz</span></div>' + (done ? '<span class="badge-ok">abgeschlossen ✓</span>' : '<button class="pri" id="lDone"' + (exOk && qOk ? '' : ' disabled title="Erst Übungen lösen (oder Musterlösung ansehen) und alle Quizfragen beantworten"') + '>Lektion abschließen (+30 XP)</button>') + '<button id="lNext"' + (idx < LESSONS.length - 1 ? '' : ' disabled') + '>weiter →</button>';
-    foot.querySelector('#lPrev').onclick = () => openLesson(LESSONS[idx - 1]);
-    foot.querySelector('#lNext').onclick = () => { const n = LESSONS[idx + 1]; chapUnlocked(n.ch) ? openLesson(n) : lockedInfo(n.ch); };
+    // nach dem Zurücksetzen der Ampel: Lektion für die Ampel erneut bestätigen (ohne XP)
+    const A = S.amp, ampOpen = done && A && !A.done[l.id];
+    const aEx = (l.exercises || []).every(ex => A && (A.ex[ex.id] || A.exSol[ex.id])), aQ = (l.quiz || []).every((_, j) => answeredQ.has(j) || (A && A.quiz[qids[j]]));
+    foot.innerHTML = '<button class="ghost" id="lPrev"' + (idx ? '' : ' disabled') + '>← vorherige Lektion</button><div class="checklist"><span>' + (exOk ? '✅' : '⬜') + ' Übungen</span><span>' + (qOk ? '✅' : '⬜') + ' Quiz</span></div>' + (done ? '<span class="badge-ok">abgeschlossen ✓</span>' + (ampOpen ? '<button class="sm" id="lAmp"' + (aEx && aQ ? '' : ' disabled title="Für die neue Ampel-Einschätzung: Übungen und Quiz dieser Lektion erneut bearbeiten"') + '>Für die Ampel bestätigen</button>' : '') : '<button class="pri" id="lDone"' + (exOk && qOk ? '' : ' disabled title="Erst Übungen lösen (oder Musterlösung ansehen) und alle Quizfragen beantworten"') + '>Lektion abschließen (+30 XP)</button>') + '<button id="lNext"' + (idx < LESSONS.length - 1 ? '' : ' disabled') + '>nächste Lektion →</button>';
+    const la = foot.querySelector('#lAmp'); if (la) la.onclick = () => { ampRecord('done', l.id, St.today()); St.save(); St.toast('Lektion für die Ampel bestätigt'); renderNav(); updFoot(); };
+    if (idx) foot.querySelector('#lPrev').onclick = () => openLesson(LESSONS[idx - 1]);
+    if (idx < LESSONS.length - 1) foot.querySelector('#lNext').onclick = () => { const n = LESSONS[idx + 1]; chapUnlocked(n.ch) ? openLesson(n) : lockedInfo(n.ch); };
     const db = foot.querySelector('#lDone'); if (db) db.onclick = () => completeLesson(l);
   }
   updFoot();
   P.appendChild(w);
 }
 function completeLesson(l) {
-  S.done[l.id] = St.today(); St.save(); St.addXP(30, 'Lektion abgeschlossen');
+  S.done[l.id] = St.today(); ampRecord('done', l.id, St.today()); St.save(); St.addXP(30, 'Lektion abgeschlossen');
   if (chapDone(l.ch)) { St.addXP(50, 'Kapitel ' + l.ch.no + ' geschafft'); if (l.ch.badge) St.badge(l.ch.badge); }
   const idx = LESSONS.indexOf(l); const n = LESSONS[idx + 1];
   renderNav();
@@ -384,9 +454,10 @@ function completeLesson(l) {
 
 /* ---------------- Escape Rooms ---------------- */
 function rooms() {
-  cur = null; renderNav();
+  cur = null; setPage('rooms'); renderNav();
   const P = $('lesson'); P.innerHTML = ''; const w = el('div', { class: 'lwrap' });
-  w.innerHTML = '<div class="lhead"><div class="kick">Spielerisch üben</div><h1>Escape Rooms</h1><div class="goal">Jede Tür öffnet sich nur mit der richtigen Racket-Lösung. Alle Lösungen werden wirklich ausgeführt und geprüft. Schaffst du es hinaus?</div></div>';
+  w.appendChild(backBar('Alle Lernpfade', overview, [['Lernen', overview], ['Escape Rooms', null]]));
+  w.insertAdjacentHTML('beforeend', '<div class="lhead"><div class="kick">Spielerisch üben</div><h1>Escape Rooms</h1><div class="goal">Jede Tür öffnet sich nur mit der richtigen Racket-Lösung. Alle Lösungen werden wirklich ausgeführt und geprüft. Schaffst du es hinaus?</div></div>');
   G.ROOMS.forEach(r => w.appendChild(roomView(r)));
   P.appendChild(w); P.scrollTop = 0;
 }
@@ -413,18 +484,30 @@ function roomView(r) {
 /* ---------------- Wiederholung ---------------- */
 function allQuiz() { const a = []; LESSONS.forEach(l => (l.quiz || []).forEach((q, k) => a.push({ id: l.id + '-q' + k, q, l }))); return a; }
 function review() {
-  cur = null; renderNav();
+  cur = null; setPage('review'); renderNav();
   const P = $('lesson'); P.innerHTML = ''; const w = el('div', { class: 'lwrap' });
   const items = allQuiz().filter(x => S.wrong[x.id]).sort((a, b) => S.wrong[b.id] - S.wrong[a.id]);
-  w.innerHTML = '<div class="lhead"><div class="kick">Schwierige Themen</div><h1>Wiederholung</h1><div class="goal">Hier landen alle Fragen, die du falsch beantwortet hast – die häufigsten Fehler zuerst. Beantwortest du eine richtig, verschwindet sie aus der Liste.</div></div>';
+  w.appendChild(backBar('Alle Lernpfade', overview, [['Lernen', overview], ['Wiederholung', null]]));
+  w.insertAdjacentHTML('beforeend', '<div class="lhead"><div class="kick">Schwierige Themen</div><h1>Wiederholung</h1><div class="goal">Hier landen alle Fragen, die du falsch beantwortet hast – die häufigsten Fehler zuerst. Beantwortest du eine richtig, verschwindet sie aus der Liste.</div></div>');
   if (!items.length) w.appendChild(el('div', { class: 'card' }, 'Aktuell gibt es nichts zu wiederholen. 👍 Bearbeite Lektionen oder einen Test – falsch beantwortete Fragen erscheinen dann hier.'));
   items.forEach(x => { const q = quiz(x.q, { label: x.l.title + ' · ' + S.wrong[x.id] + '× falsch', onDone: ok => quizRecord(x.id, ok) }); w.appendChild(q.el); });
   P.appendChild(w); P.scrollTop = 0;
 }
 
 /* ---------------- Test-Bereich ---------------- */
-function showTest() {
-  const P = $('testRoot'); P.innerHTML = ''; const w = el('div', { class: 'pagew' });
+/* Bereich „Test": opts.reset = erneuter Klick auf den aktiven Menüpunkt → Startseite des Bereichs */
+let testRun = null;
+function showTest(opts) {
+  opts = opts || {};
+  const P = $('testRoot');
+  if (!opts.reset && !opts.force && P.children.length) return; // Bereich wieder betreten: Zustand behalten
+  if (testRun && !opts.force) {
+    const b = St.dialog('Laufenden Test abbrechen?', '<p>Du bist mitten in einem Test. Wenn du zur Test-Übersicht wechselst, wird der Test ohne Wertung abgebrochen.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="tN">Weiter testen</button><button class="pri" id="tY">Test abbrechen</button></div>');
+    b.querySelector('#tN').onclick = St.closeDialog; b.querySelector('#tY').onclick = () => { St.closeDialog(); testRun.stop(); showTest({ force: true }); };
+    return;
+  }
+  testRun = null;
+  P.innerHTML = ''; const w = el('div', { class: 'pagew' });
   const hist = S.tests.slice(-5).reverse();
   w.innerHTML = '<div class="lhead"><div class="kick">Wissensüberprüfung</div><h1>Test</h1><div class="goal">Ein zufällig zusammengestellter Test aus allen Aufgabentypen der Lektionen (Multiple Choice, Richtig/Falsch, Ausgabe vorhersagen, Lückencode, Fehlersuche, Zuordnen, Reihenfolge). Ausgewertet wird erst beim Abgeben – wie in einer Prüfung.</div></div>' +
     '<div class="card"><h3>Test zusammenstellen</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px;margin:8px 0">' + CH.map(c => '<label><input type="checkbox" value="' + c.id + '" checked> ' + c.no + '. ' + esc(c.title) + '</label>').join('') + '</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label>Fragen: <select id="tN"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label><label><input type="checkbox" id="tT" checked> Zeitlimit (1 Min. pro Frage)</label><button class="pri" id="tGo">Test starten</button></div></div>' +
@@ -446,15 +529,19 @@ function runTest(items, timed) {
   let left = items.length * 60, tm = null;
   const tEl = head.querySelector('#tTim');
   if (timed) { const tick = () => { tEl.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); if (left-- <= 0) submit(); }; tick(); tm = setInterval(tick, 1000); }
+  testRun = { stop: () => { clearInterval(tm); testRun = null; } };
   function submit() {
-    clearInterval(tm);
+    clearInterval(tm); testRun = null;
     let ok = 0; const byCh = {};
     qs.forEach((q, k) => { const c = items[k].l.ch.title; byCh[c] = byCh[c] || [0, 0]; byCh[c][1]++; let r = false; if (q.answered()) r = q.finish(); else { q.el.dataset.done = 1; q.el.appendChild(el('div', { class: 'fb no' }, '<b>Nicht beantwortet.</b>')); } if (r) { ok++; byCh[c][0]++; } quizRecord(items[k].id, !!r); });
     S.tests.push({ d: new Date().toLocaleString('de-DE'), n: items.length, ok }); St.save();
     const pct = Math.round(100 * ok / items.length);
-    if (pct >= 80) St.badge('test80'); St.addXP(ok * 2, 'Test');
-    head.innerHTML = '<h2>Ergebnis: ' + ok + ' / ' + items.length + ' (' + pct + ' %)</h2><span class="grow"></span><button id="tAgain">Neuer Test</button>';
-    head.querySelector('#tAgain').onclick = showTest;
+    const xr = St.scoreXP(ok, items.length, 2 * items.length);
+    if (pct >= 80) St.badge('test80'); St.addXP(xr.xp, 'Test');
+    const nAns = qs.filter(q => q.answered()).length;
+    head.innerHTML = '<h2>Ergebnis: ' + ok + ' / ' + items.length + ' (' + pct + ' %)</h2><span class="xpres" title="XP = 2 × Anzahl Fragen × Anteil richtiger Antworten">+' + xr.xp + ' von ' + xr.full + ' XP</span><span class="grow"></span><button id="tAgain">Neuer Test</button>';
+    head.after(el('div', { class: 'card xpcard' }, '<b>Bewertung:</b> ' + ok + ' richtig · ' + (nAns - ok) + ' falsch' + (items.length - nAns ? ' · ' + (items.length - nAns) + ' nicht beantwortet (zählt als falsch)' : '') + '. <span class="mu">XP werden anteilig vergeben: alles richtig = ' + xr.full + ' XP, nichts richtig = 0 XP – hier ' + xr.pct + ' % → ' + xr.xp + ' XP.</span>'));
+    head.querySelector('#tAgain').onclick = () => showTest({ force: true });
     const sumc = el('div', { class: 'card' }, '<h3>' + (pct >= 80 ? 'Stark! ' : pct >= 50 ? 'Solide – da geht noch was. ' : 'Dranbleiben! ') + 'Auswertung nach Kapitel</h3>' + Object.entries(byCh).map(([c, [a, n]]) => '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">' + esc(c) + '</span><span style="width:160px;height:8px;background:var(--p2);border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(100 * a / n) + '%;background:' + (a / n >= .7 ? 'var(--ok)' : 'var(--wa)') + '"></i></span><b>' + a + '/' + n + '</b></div>').join('') + '<p class="mu">Falsche Antworten findest du unter <b>Lernen → ↻ Wiederholen</b>.</p>');
     head.after(sumc);
   }
@@ -462,11 +549,19 @@ function runTest(items, timed) {
 }
 
 /* ---------------- Export ---------------- */
-function show(sub) {
-  renderNav();
-  if (sub) { const l = byId(sub); if (l) return openLesson(l); }
-  if (cur) openLesson(cur); else overview();
+/* sub: Lektions-ID, Kapitel-ID, 'rooms' oder 'review'; opts.reset: zur Startseite des Bereichs */
+function show(sub, opts) {
+  opts = opts || {};
+  if (opts.reset) { if (innerWidth >= 820) $('learnSide').classList.remove('hide'); return overview(); }
+  if (sub) {
+    const l = byId(sub); if (l) return openLesson(l);
+    const c = CH.find(x => x.id === sub); if (c) return chapterPage(c);
+    if (sub === 'rooms') return rooms(); if (sub === 'review') return review();
+  }
+  // Bereich wieder betreten: Unterseite beibehalten (Eingaben gehen nicht verloren)
+  if (page && $('lesson').children.length) { if (page.kind === 'overview') return overview(); renderNav(); setPage(page.kind, page.id); return; }
+  overview();
 }
 $('bRooms').onclick = rooms; $('bReview').onclick = review;
-G.Learn = { readiness, lamp, ampelCard, CTXT, show, renderNav, openLesson, showTest, quiz, exercise, blocks, checkSolution, codeBlock, LESSONS, rooms };
+G.Learn = { readiness, lamp, ampelCard, CTXT, show, chapterPage, overview, resetAmpel, ampRecord, renderNav, openLesson, showTest, quiz, exercise, blocks, checkSolution, codeBlock, LESSONS, rooms };
 })(window);

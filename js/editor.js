@@ -38,18 +38,46 @@ function tokenize(text) {
   }
   return toks;
 }
-/* HTML für Highlighting; marks: [{s,e,cls}] (nicht überlappend) */
+/* Klammerpaare zuordnen (für die farbliche Klammerzuordnung).
+   Liefert für jede Klammer (Startindex) die Verschachtelungstiefe des Paares
+   bzw. markiert sie als fehlerhaft (nicht geschlossen, überzählig oder falscher Typ). */
+function bracketInfo(text, toks) {
+  toks = toks || tokenize(text);
+  const depth = new Map(), bad = new Map(), stack = [];
+  for (const tk of toks) {
+    if (tk.t === 'op') stack.push(tk);
+    else if (tk.t === 'cl') {
+      const ch = text[tk.s];
+      if (!stack.length) { bad.set(tk.s, 'Überzählige schließende Klammer ' + ch + ' – es gibt keine passende öffnende Klammer.'); continue; }
+      const op = stack.pop();
+      if (OPEN[text[op.s]] !== ch) {
+        bad.set(op.s, 'Die Klammer ' + text[op.s] + ' wird mit ' + ch + ' geschlossen – erwartet wird ' + OPEN[text[op.s]] + '.');
+        bad.set(tk.s, 'Falscher Klammertyp: ' + ch + ' schließt hier ' + text[op.s] + ' – erwartet wird ' + OPEN[text[op.s]] + '.');
+      } else { depth.set(op.s, stack.length); depth.set(tk.s, stack.length); }
+    }
+  }
+  stack.forEach(op => bad.set(op.s, 'Die Klammer ' + text[op.s] + ' wird nie geschlossen – es fehlt ein ' + OPEN[text[op.s]] + '.'));
+  return { depth, bad };
+}
+const NCOL = 6;
+/* HTML für Highlighting; marks: [{s,e,cls}] (nicht überlappend)
+   opts.unmatched: nicht zuordenbare Klammern deutlich markieren (Editor) */
 function highlight(text, opts) {
   opts = opts || {};
   const toks = tokenize(text); let depth = 0; let out = '';
-  const match = opts.match || []; const errR = opts.err || null; const inQuote = [];
+  const match = opts.match || []; const errR = opts.err || null;
+  const bi = bracketInfo(text, toks);
   // Symbole in quote-Listen einfärben
   let qd = -1;
   for (let k = 0; k < toks.length; k++) {
-    const tk = toks[k]; let cls = '';
+    const tk = toks[k]; let cls = '', title = '';
     let raw = text.slice(tk.s, tk.e);
-    if (tk.t === 'op') { cls = 't-b' + (depth % 3); if (k > 0 && toks[k - 1].t === 'sy' && toks[k - 1].e - toks[k - 1].s === 1 && qd < 0) qd = depth; depth++; }
-    else if (tk.t === 'cl') { depth = Math.max(0, depth - 1); cls = 't-b' + (depth % 3); if (qd === depth) qd = -1; }
+    if (tk.t === 'op' || tk.t === 'cl') {
+      if (tk.t === 'op') { if (k > 0 && toks[k - 1].t === 'sy' && toks[k - 1].e - toks[k - 1].s === 1 && qd < 0) qd = depth; depth++; }
+      else { depth = Math.max(0, depth - 1); if (qd === depth) qd = -1; }
+      if (bi.bad.has(tk.s)) { cls = opts.unmatched ? 't-bu' : 't-b' + (depth % NCOL); if (opts.unmatched) title = bi.bad.get(tk.s); }
+      else cls = 't-b' + (bi.depth.get(tk.s) % NCOL);
+    }
     else if (tk.t === 'ws') cls = '';
     else if (qd >= 0 && (tk.t === 'id' || tk.t === 'fn' || tk.t === 'kw')) cls = 't-sy';
     else cls = 't-' + tk.t;
@@ -57,7 +85,7 @@ function highlight(text, opts) {
     if (match.includes(tk.s)) cls += (opts.mismatch ? ' t-bx' : ' t-bm');
     let h = esc(raw);
     if (errR && tk.s < errR.e && tk.e > errR.s && tk.t !== 'ws') cls += ' t-err';
-    out += cls ? '<span class="' + cls.trim() + '">' + h + '</span>' : h;
+    out += cls ? '<span class="' + cls.trim() + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + h + '</span>' : h;
   }
   return out + (text.endsWith('\n') ? ' ' : '');
 }
@@ -110,6 +138,32 @@ function reindent(text) {
   return out;
 }
 
+/* ---------- Einstellungen & Vorschlagsliste für die Auto-Vervollständigung ---------- */
+const SETTINGS = { autocomplete: false };
+const EDITORS = new Set();
+function setAutocomplete(on) { SETTINGS.autocomplete = !!on; if (!on) EDITORS.forEach(ed => ed.acHide()); }
+const EXTRA = ['else', 'empty', '#true', '#false', 'true', 'false'];
+function completions(text) {
+  const set = new Set(KW); EXTRA.forEach(w => set.add(w));
+  if (G.Racket) for (const k of G.Racket.PRIMS.keys()) set.add(k);
+  // eigene Definitionen im aktuellen Programm (inkl. Strukturfunktionen)
+  const re = /\(\s*define\s+\(?\s*([^\s()\[\]{}"';]+)/g; let m;
+  while ((m = re.exec(text))) set.add(m[1]);
+  const rs = /\(\s*define-struct\s+([^\s()\[\]{}"';]+)\s*[\[(]([^\])]*)[\])]/g;
+  while ((m = rs.exec(text))) { const n = m[1]; set.add('make-' + n); set.add(n + '?'); m[2].split(/\s+/).filter(Boolean).forEach(f => set.add(n + '-' + f)); }
+  const rl = /\(\s*(?:lambda|λ)\s*[\[(]([^\])]*)[\])]/g;
+  while ((m = rl.exec(text))) m[1].split(/\s+/).filter(Boolean).forEach(p => set.add(p));
+  return [...set];
+}
+let REFIDX = null;
+function describe(w) {
+  if (!REFIDX) { REFIDX = new Map(); (G.REFERENCE || []).forEach(r => r.n.split(/\s*\/\s*|\s+/).forEach(x => { if (x && !REFIDX.has(x)) REFIDX.set(x, r.d); })); }
+  if (REFIDX.has(w)) return REFIDX.get(w);
+  if (KW.has(w)) return 'Sprachelement';
+  if (G.Racket && G.Racket.PRIMS.has(w)) return 'eingebaute Funktion';
+  return 'eigene Definition';
+}
+
 class CodeEditor {
   constructor(host, opts) {
     this.o = Object.assign({ value: '', readOnly: false, autoClose: true, minLines: 3 }, opts || {});
@@ -121,10 +175,12 @@ class CodeEditor {
     this.ta.value = this.o.value;
     this.undo = []; this.redo = [];
     const ta = this.ta;
-    ta.addEventListener('input', () => { this.err = null; this.errLine = null; this.render(); this.o.onChange && this.o.onChange(ta.value); });
+    ta.addEventListener('input', e => { this.err = null; this.errLine = null; this.render(); this.o.onChange && this.o.onChange(ta.value); this.acUpdate(e); });
     ta.addEventListener('keydown', e => this.key(e));
     ['click', 'keyup', 'select', 'focus'].forEach(ev => ta.addEventListener(ev, () => this.renderMatch()));
-    ta.addEventListener('blur', () => { this.mpos = null; this.render(); });
+    ta.addEventListener('click', () => this.acHide());
+    ta.addEventListener('blur', () => { this.mpos = null; this.render(); setTimeout(() => { if (document.activeElement !== ta) this.acHide(); }, 120); });
+    EDITORS.add(this);
     this.render();
   }
   get value() { return this.ta.value; }
@@ -145,7 +201,10 @@ class CodeEditor {
   render() {
     const t = this.ta.value; let match = [], mismatch = false;
     if (this.mpos != null && document.activeElement === this.ta) { const r = findMatch(t, this.mpos); if (r) { match = [this.mpos]; if (r.at != null) match.push(r.at); mismatch = !r.ok || r.at == null; } }
-    this.pre.innerHTML = highlight(t, { match, mismatch, err: this.err });
+    this.pre.innerHTML = highlight(t, { match, mismatch, err: this.err, unmatched: !this.o.readOnly });
+    // Zeilen mit nicht zuordenbaren Klammern für die Zeilennummern merken
+    this.bkLines = new Map();
+    if (!this.o.readOnly) bracketInfo(t).bad.forEach((msg, pos) => { const ln = t.slice(0, pos).split('\n').length; if (!this.bkLines.has(ln)) this.bkLines.set(ln, msg); });
     const lines = t.split('\n');
     const lh = 1.6;
     this.ta.style.height = 'calc(' + (Math.max(lines.length, this.o.minLines) * lh) + 'em + 20px)';
@@ -154,7 +213,8 @@ class CodeEditor {
   }
   renderGutter(n) {
     n = n || this.ta.value.split('\n').length; let h = '';
-    for (let k = 1; k <= Math.max(n, this.o.minLines); k++) h += '<div' + (k === this.errLine ? ' class="err"' : k === this.curLine ? ' class="cur"' : '') + '>' + k + '</div>';
+    const bk = this.bkLines || new Map();
+    for (let k = 1; k <= Math.max(n, this.o.minLines); k++) h += '<div' + (k === this.errLine ? ' class="err"' : bk.has(k) ? ' class="bkerr" title="' + esc(bk.get(k)) + '"' : k === this.curLine ? ' class="cur"' : '') + '>' + k + '</div>';
     this.gut.innerHTML = h;
   }
   edit(start, end, ins, selS, selE) {
@@ -164,6 +224,7 @@ class CodeEditor {
   }
   key(e) {
     const ta = this.ta, v = ta.value, s = ta.selectionStart, en = ta.selectionEnd;
+    if (this.acKey(e)) return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); this.o.onRun && this.o.onRun(); return; }
     if (this.o.readOnly) return;
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
@@ -203,11 +264,63 @@ class CodeEditor {
     }
     if (e.key === 'Backspace' && s === en && s > 0 && OPEN[v[s - 1]] === v[s]) { e.preventDefault(); this.edit(s - 1, s + 1, ''); return; }
   }
+  /* ---------- Auto-Vervollständigung (standardmäßig aus) ---------- */
+  acOn() { return !this.o.readOnly && this.o.autocomplete !== false && SETTINGS.autocomplete; }
+  acPrefix() {
+    const ta = this.ta, v = ta.value, p = ta.selectionStart;
+    if (p !== ta.selectionEnd) return null;
+    let s = p; while (s > 0 && !/[\s()\[\]{}"';#]/.test(v[s - 1])) s--;
+    if (s > 0 && v[s - 1] === "'") return null; // Symbol, kein Name
+    if (p < v.length && !/[\s()\[\]{}"';]/.test(v[p])) return null; // mitten im Wort
+    // nicht in Kommentaren oder Zeichenketten
+    const tk = tokenize(v.slice(0, p)).pop();
+    if (tk && (tk.t === 'cm' || (tk.t === 'st' && (tk.e - tk.s < 2 || v[tk.e - 1] !== '"')))) return null;
+    return { s, word: v.slice(s, p) };
+  }
+  acUpdate(e, force) {
+    if (!this.acOn()) return this.acHide();
+    if (!force && e && e.inputType && !/^insert(Text|CompositionText)?$/.test(e.inputType)) return this.acHide();
+    const pr = this.acPrefix();
+    if (!pr || (!force && pr.word.length < 2) || /^[+-]?\d/.test(pr.word)) return this.acHide();
+    const w = pr.word.toLowerCase();
+    const items = completions(this.ta.value).filter(c => c.toLowerCase().startsWith(w) && c !== pr.word)
+      .sort((a, b) => (a.startsWith(pr.word) ? 0 : 1) - (b.startsWith(pr.word) ? 0 : 1) || (KW.has(a) ? 0 : 1) - (KW.has(b) ? 0 : 1) || a.length - b.length || a.localeCompare(b)).slice(0, 8);
+    if (!items.length) return this.acHide();
+    this.ac = { s: pr.s, items, sel: 0 };
+    this.acDraw();
+  }
+  acDraw() {
+    const a = this.ac; if (!a) return;
+    if (!this.acBox) { this.acBox = document.createElement('div'); this.acBox.className = 'acbox'; this.acBox.setAttribute('role', 'listbox'); this.host.querySelector('.area').appendChild(this.acBox);
+      this.acBox.addEventListener('mousedown', e => { const it = e.target.closest('[data-i]'); if (!it) return; e.preventDefault(); this.ac.sel = +it.dataset.i; this.acAccept(); }); }
+    const v = this.ta.value, ls = v.lastIndexOf('\n', a.s - 1) + 1, line = v.slice(0, a.s).split('\n').length - 1;
+    const cs = getComputedStyle(this.ta), lh = parseFloat(cs.lineHeight) || 22;
+    if (!this.cw) { const m = document.createElement('span'); m.textContent = 'MMMMMMMMMM'; m.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:inherit'; this.pre.appendChild(m); this.cw = m.getBoundingClientRect().width / 10 || 8.4; m.remove(); }
+    this.acBox.style.top = (parseFloat(cs.paddingTop) + (line + 1) * lh + 2) + 'px';
+    this.acBox.style.left = (parseFloat(cs.paddingLeft) + (a.s - ls) * this.cw) + 'px';
+    this.acBox.innerHTML = a.items.map((w, i) => '<div data-i="' + i + '" role="option" aria-selected="' + (i === a.sel) + '" class="' + (i === a.sel ? 'on' : '') + '"><b class="' + (KW.has(w) ? 't-kw' : (G.Racket && G.Racket.PRIMS.has(w)) ? 't-fn' : '') + '">' + esc(w) + '</b><small>' + esc(describe(w)) + '</small></div>').join('') + '<div class="achint">↑↓ wählen · Enter/Tab übernehmen · Esc schließen</div>';
+    this.acBox.style.display = 'block';
+    const sel = this.acBox.children[a.sel]; if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+  }
+  acHide() { this.ac = null; if (this.acBox) this.acBox.style.display = 'none'; }
+  acAccept() {
+    const a = this.ac; if (!a) return; const w = a.items[a.sel]; const p = this.ta.selectionStart;
+    this.acHide(); this.edit(a.s, p, w); this.acHide(); this.renderMatch();
+  }
+  acKey(e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === ' ' || e.code === 'Space')) { if (this.acOn()) { e.preventDefault(); this.acUpdate(null, true); return true; } return false; }
+    if (!this.ac) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = this.ac.items.length; this.ac.sel = (this.ac.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; this.acDraw(); return true; }
+    if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); this.acAccept(); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.acHide(); return true; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') this.acHide();
+    return false;
+  }
   format() { const v = reindent(this.ta.value); this.edit(0, this.ta.value.length, v, 0); }
   focus() { this.ta.focus(); }
 }
 /* Statischer, eingefärbter Code (für Lektionen) */
 function codeHTML(code) { return highlight(code); }
 
-G.RktEditor = { CodeEditor, highlight, codeHTML, tokenize, reindent, indentAt, esc };
+G.RktEditor = { CodeEditor, highlight, codeHTML, tokenize, reindent, indentAt, esc, bracketInfo, SETTINGS, setAutocomplete, completions };
 })(window);

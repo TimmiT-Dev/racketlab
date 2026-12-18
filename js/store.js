@@ -5,10 +5,10 @@
 (function (G) {
 'use strict';
 const KEY = 'rkt-trainer-v1';
-const DEF = { xp: 0, done: {}, quiz: {}, ex: {}, exSol: {}, rooms: {}, wrong: {}, unlock: {}, unlockAll: false, streak: { last: '', n: 0 }, badges: {}, runs: 0, homeCode: null, style: 'list', frac: 'dec', exam: null, tests: [] };
+const DEF = { xp: 0, done: {}, quiz: {}, ex: {}, exSol: {}, rooms: {}, wrong: {}, unlock: {}, unlockAll: false, streak: { last: '', n: 0 }, badges: {}, runs: 0, homeCode: null, style: 'list', frac: 'dec', exam: null, tests: [], amp: null, autocomplete: false, file: null };
 /* ---- Speicherung: localStorage (alles) + Cookies (kompakter Fortschritt) ---- */
 const CK = 'rkt1';
-const CORE = ['xp', 'done', 'quiz', 'ex', 'exSol', 'rooms', 'wrong', 'unlock', 'unlockAll', 'streak', 'badges', 'runs', 'style', 'frac', 'exam'];
+const CORE = ['xp', 'done', 'quiz', 'ex', 'exSol', 'rooms', 'wrong', 'unlock', 'unlockAll', 'streak', 'badges', 'runs', 'style', 'frac', 'exam', 'amp', 'autocomplete'];
 const STATUS = { local: false, cookie: false };
 function core() { const o = {}; CORE.forEach(k => o[k] = S[k]); o.tests = (S.tests || []).slice(-5); return o; }
 function readCookies() {
@@ -76,20 +76,33 @@ const BADGES = {
 };
 function level() { return Math.floor(Math.sqrt(S.xp / 40)) + 1; }
 function lvBounds(l) { return [40 * (l - 1) * (l - 1), 40 * l * l]; }
-function addXP(n, why) { if (!n) return; S.xp += n; save(); toast('+' + n + ' XP' + (why ? ' · ' + why : '')); touchStreak(); G.App && G.App.renderXP(); }
+function addXP(n, why) { if (!n) return; if (n < 0) n = -Math.min(S.xp, -n); if (!n) return; S.xp += n; save(); toast((n > 0 ? '+' + n : '−' + (-n)) + ' XP' + (why ? ' · ' + why : '')); if (n > 0) touchStreak(); G.App && G.App.renderXP(); }
+/* ---- Zentrale, leistungsabhängige XP-Berechnung (Tests und Probeklausur) ----
+   earned / max: tatsächlich erreichte bzw. maximal mögliche (gewichtete) Punkte,
+   fullXP: XP bei voller Punktzahl. XP = fullXP · earned / max (gerundet):
+   alles richtig → volle XP, nichts richtig → 0 XP, dazwischen anteilig. */
+function scoreXP(earned, max, fullXP) {
+  const ratio = max > 0 ? Math.max(0, Math.min(1, earned / max)) : 0;
+  return { ratio, pct: Math.round(100 * ratio), xp: Math.round(fullXP * ratio), full: fullXP };
+}
+/* Einordnung einer einzelnen Aufgabe nach ihren Punkten */
+function gradeClass(pts, max) { return max > 0 && pts >= max ? 'richtig' : pts > 0 ? 'teilweise' : 'falsch'; }
+function countClasses(list) { const c = { richtig: 0, teilweise: 0, falsch: 0 }; list.forEach(x => c[gradeClass(x.pts, x.max)]++); return c; }
 function badge(id) { if (S.badges[id]) return; S.badges[id] = today(); save(); const b = BADGES[id]; if (b) toast(b[0] + ' Abzeichen: ' + b[1]); }
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.getElementById('toast').appendChild(t); setTimeout(() => t.remove(), 3200); }
 function dialog(title, html) {
   const d = document.getElementById('dlg');
   document.getElementById('dlgT').textContent = title;
   const b = document.getElementById('dlgB'); if (typeof html === 'string') b.innerHTML = html; else { b.innerHTML = ''; b.appendChild(html); }
-  d.classList.add('on'); return b;
+  dlgClose = null; d.classList.add('on'); return b;
 }
-function closeDialog() { document.getElementById('dlg').classList.remove('on'); }
+let dlgClose = null; // Rückruf, wenn der Dialog geschlossen wird (✕, Esc, Klick daneben)
+function onDialogClose(fn) { dlgClose = fn; }
+function closeDialog() { document.getElementById('dlg').classList.remove('on'); const f = dlgClose; dlgClose = null; if (f) f(); }
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('dlgX').onclick = closeDialog;
   document.getElementById('dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeDialog(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDialog(); });
 });
-G.Store = { S, save, STATUS, exportCode, importCode, writeCookies, addXP, badge, BADGES, level, lvBounds, toast, dialog, closeDialog, touchStreak, today };
+G.Store = { S, save, STATUS, exportCode, importCode, writeCookies, addXP, scoreXP, gradeClass, countClasses, badge, BADGES, level, lvBounds, toast, dialog, closeDialog, onDialogClose, touchStreak, today };
 })(window);

@@ -54,39 +54,50 @@ function stepperView(code, opts) {
   if (res.lifted.length && !opts.compact) wrap.appendChild(el('div', { class: 'cinfo' }, 'Nach außen gezogene lokale Definitionen: <code>' + res.lifted.map(esc).join('</code> <code>') + '</code>'));
   return wrap;
 }
+/* Darstellung wie auf Papier (Foliensatz 4): Ausgangsausdruck, darunter jede
+   Umformung mit „=“. Der Teilausdruck, der im nächsten Schritt ersetzt wird, ist
+   fett markiert. Bereits gezeigte Schritte bleiben stehen. */
+function plain(html) { return html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); }
 function groupView(g, opts) {
   const d = el('div', { class: 'sgrp' });
   const n = g.terms.length - 1;
   d.innerHTML = '<div class="stitle">' + (g.line ? 'Zeile ' + g.line + ': ' : '') + esc(g.title) + ' — ' + n + ' Schritt' + (n === 1 ? '' : 'e') + (g.truncated ? ' (abgekürzt)' : '') + '</div>';
   const nav = el('div', { class: 'snav' });
-  nav.innerHTML = '<button class="sm" data-a="first" title="Zum Anfang">|◀</button><button class="sm" data-a="prev">◀ zurück</button><button class="sm pri" data-a="next">weiter ▶</button><button class="sm" data-a="last" title="Zum Ergebnis">▶|</button><input type="range" min="0" max="' + Math.max(0, n - 1) + '" value="0" aria-label="Schritt"><span class="mu" style="font-size:13px"></span><button class="sm ghost" data-a="all">☰ Alle Schritte als Kette</button>';
-  const rule = el('div', { class: 'rule' });
-  const box = el('div', { class: 'sbox' });
-  const chain = el('div', { class: 'chain hidden' });
-  d.append(nav, rule, box, chain);
-  let i = 0; const rng = nav.querySelector('input'), lbl = nav.querySelector('span');
-  function show() {
-    if (n === 0) { rule.textContent = 'Das ist bereits ein Wert – hier gibt es nichts mehr auszuwerten.'; box.innerHTML = '<div><h5>Wert</h5><pre>' + R.prettyHTML(g.terms[0]) + '</pre></div>'; lbl.textContent = ''; return; }
-    rule.innerHTML = '<b>Schritt ' + (i + 1) + ' von ' + n + ':</b> ' + esc(g.notes[i]);
-    box.innerHTML = '<div><h5>Vorher</h5><pre>' + R.prettyHTML(g.terms[i], new Set([g.froms[i]])) + '</pre></div><div><h5>Nachher' + (i === n - 1 ? (g.error ? '' : ' (Ergebnis)') : '') + '</h5><pre>' + R.prettyHTML(g.terms[i + 1], new Set([g.tos[i]])) + '</pre></div>';
-    rng.value = i; lbl.textContent = (i + 1) + '/' + n;
-    chain.querySelectorAll('.eq').forEach((e, k) => e.classList.toggle('cur', k === i || k === i + 1));
+  nav.innerHTML = '<button class="sm" data-a="first" title="Nur den Ausgangsausdruck zeigen">|◀ Anfang</button><button class="sm" data-a="prev" title="Letzten Schritt wieder ausblenden (Pfeil links)">◀ zurück</button><button class="sm pri" data-a="next" title="Nächsten Ersetzungsschritt darunter schreiben (Pfeil rechts)">Nächster Schritt ▶</button><button class="sm" data-a="last" title="Alle Schritte bis zum Ergebnis zeigen">Alle Schritte ▶|</button><span class="mu scount"></span><span class="grow"></span><label class="mu snotes"><input type="checkbox" checked> Regeln anzeigen</label><button class="sm ghost" data-a="copy" title="Gesamte Auswertung als Text kopieren">⧉ Kopieren</button>';
+  const paper = el('div', { class: 'paper', tabindex: '0', 'aria-label': 'Auswertung nach dem Ersetzungsmodell', 'aria-live': 'polite' });
+  d.append(nav, paper);
+  let shown = opts.showAll ? n : 0;
+  const lbl = nav.querySelector('.scount'), notes = nav.querySelector('.snotes input');
+  const lineHTML = (k, cur) => '<div class="pl' + (cur ? ' cur' : '') + (k === n && !g.error && g.done ? ' res' : '') + '"><span class="eqs">' + (k ? '=' : '') + '</span><pre>' + R.prettyHTML(g.terms[k], k < n ? new Set([g.froms[k]]) : null) + '</pre>' + (k === n && !g.error && g.done && n ? '<span class="rtag">Ergebnis</span>' : '') + '</div>';
+  function render() {
+    let h = '';
+    for (let k = 0; k <= shown; k++) {
+      if (k) h += '<div class="prule">' + esc(g.notes[k - 1]) + '</div>';
+      h += lineHTML(k, k === shown);
+    }
+    if (shown === n && g.error) h += '<div class="cerr" style="margin-top:8px"><b>Hier kann nicht weiter ausgewertet werden:</b> ' + esc(g.error.msg) + (g.error.hint ? '<div class="hint">' + esc(g.error.hint) + '</div>' : '') + '</div>';
+    if (shown === n && g.truncated) h += '<div class="cinfo">Nach ' + n + ' Schritten abgekürzt – die Auswertung ist sehr lang (z. B. tiefe Rekursion).</div>';
+    if (n === 0 && !g.error) h += '<div class="cinfo">Das ist bereits ein Wert – hier gibt es nichts mehr auszuwerten.</div>';
+    paper.innerHTML = h;
+    paper.classList.toggle('nonotes', !notes.checked);
+    lbl.textContent = n ? 'Schritt ' + shown + ' von ' + n : '';
+    nav.querySelector('[data-a=prev]').disabled = nav.querySelector('[data-a=first]').disabled = shown === 0;
+    nav.querySelector('[data-a=next]').disabled = nav.querySelector('[data-a=last]').disabled = shown >= n;
+  }
+  function scrollCur() { const c = paper.querySelector('.pl.cur'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); }
+  function copy() {
+    const txt = g.terms.map((t, k) => { const p = plain(R.prettyHTML(t)).split('\n'); return (k ? '= ' : '  ') + p.join('\n  '); }).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => G.Store && G.Store.toast('Auswertung kopiert'), () => G.Store && G.Store.toast('Kopieren nicht möglich'));
   }
   nav.onclick = e => {
-    const a = e.target.dataset && e.target.dataset.a; if (!a) return;
-    if (a === 'next') i = Math.min(n - 1, i + 1); else if (a === 'prev') i = Math.max(0, i - 1); else if (a === 'first') i = 0; else if (a === 'last') i = Math.max(0, n - 1);
-    else if (a === 'all') { chain.classList.toggle('hidden'); if (!chain.dataset.built) buildChain(); }
-    show();
+    const b = e.target.closest('button'); const a = b && b.dataset.a; if (!a) return;
+    if (a === 'next') shown = Math.min(n, shown + 1); else if (a === 'prev') shown = Math.max(0, shown - 1); else if (a === 'first') shown = 0; else if (a === 'last') shown = n; else if (a === 'copy') return copy();
+    render(); scrollCur();
   };
-  rng.oninput = () => { i = +rng.value; show(); };
-  function buildChain() {
-    chain.dataset.built = 1;
-    chain.innerHTML = g.terms.map((t, k) => (k ? '<div class="note">↓ ' + esc(g.notes[k - 1]) + '</div>' : '') + '<div class="eq"><span>' + (k ? '=' : '') + '</span><pre>' + R.prettyHTML(t) + '</pre></div>').join('') + (g.error ? '' : '');
-  }
-  if (g.error) { const er = el('div', { class: 'cerr' }, '<b>Fehler bei der Auswertung:</b> ' + esc(g.error.msg) + (g.error.hint ? '<div class="hint">' + esc(g.error.hint) + '</div>' : '')); d.appendChild(er); }
-  if (n <= 1) nav.querySelectorAll('input').forEach(x => x.disabled = true);
-  if (opts.showAll) { chain.classList.remove('hidden'); buildChain(); }
-  show();
+  notes.onchange = () => paper.classList.toggle('nonotes', !notes.checked);
+  paper.onkeydown = e => { if (e.key === 'ArrowRight') { e.preventDefault(); shown = Math.min(n, shown + 1); render(); scrollCur(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); shown = Math.max(0, shown - 1); render(); scrollCur(); } };
+  if (n === 0) nav.classList.add('hidden');
+  render();
   return d;
 }
 
