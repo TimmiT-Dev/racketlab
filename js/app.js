@@ -28,19 +28,38 @@ const DEFAULT_CODE = `;; Willkommen im RacketLab!
 ;; "Schritte" und "Aufrufe" unten an!
 `;
 
-/* ---------------- Navigation ---------------- */
-let view = 'home';
-function go(v, sub) {
-  view = v;
-  document.querySelectorAll('#rail .nav').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
-  if (v === 'learn') G.Learn.show(sub);
-  if (v === 'test') G.Learn.showTest();
-  if (v === 'exam') G.ExamView.show(sub);
-  try { history.replaceState(null, '', '#' + (sub && v === 'learn' ? sub : v)); } catch (e) { }
-  if (v === 'home') setTimeout(() => ed.render(), 0);
+/* ---------------- Navigation ----------------
+   - Klick auf das Logo: immer zur Startseite (Editor)
+   - Klick auf einen anderen Menüpunkt: Bereich öffnen, dort geöffnete Unterseite bleibt erhalten
+   - erneuter Klick auf den aktiven Menüpunkt: zur Startseite (Übersicht) dieses Bereichs
+   - jede Seite bekommt einen Adresszusatz (#…), damit auch der Zurück-Knopf des Browsers funktioniert */
+let view = 'home', routing = false, lastHash = null;
+function route(h) {
+  if (h === lastHash) return;
+  lastHash = h;
+  try { if (location.hash.slice(1) !== h) history[routing ? 'replaceState' : 'pushState'](null, '', '#' + h); } catch (e) { }
 }
-document.querySelectorAll('#rail .nav').forEach(b => b.onclick = () => go(b.dataset.view));
+function go(v, sub, opts) {
+  opts = opts || {};
+  view = v;
+  document.querySelectorAll('#rail .nav').forEach(b => { b.classList.toggle('on', b.dataset.view === v); if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v === 'learn') G.Learn.show(sub, opts);
+  if (v === 'test') { G.Learn.showTest(opts); route('test'); }
+  if (v === 'exam') G.ExamView.show(opts);
+  if (v === 'home') { route('home'); setTimeout(() => { ed.render(); if (opts.reset) ed.focus(); }, 0); }
+}
+function navClick(v) { if (v === view) go(v, null, { reset: true }); else go(v); }
+document.querySelectorAll('#rail .nav').forEach(b => b.onclick = () => navClick(b.dataset.view));
+$('bLogo').onclick = () => { St.closeDialog(); go('home', null, { reset: true }); };
+function fromHash(h) {
+  if (h === 'learn') return go('learn', null, view === 'learn' ? { reset: true } : {});
+  if (/^learn\//.test(h)) return go('learn', h.slice(6));
+  if (/^k\d/.test(h)) return go('learn', h);
+  if (h === 'test' || h === 'exam') return go(h);
+  go('home');
+}
+addEventListener('popstate', () => { const h = (location.hash || '').slice(1); lastHash = h; routing = true; try { fromHash(h); } finally { routing = false; } });
 
 /* ---------------- Theme ---------------- */
 $('bTheme').onclick = () => {
@@ -52,16 +71,17 @@ $('bTheme').onclick = () => {
 if (!document.documentElement.getAttribute('data-theme')) document.documentElement.setAttribute('data-theme', 'dark');
 
 /* ---------------- XP-Anzeige ---------------- */
-function showAmpel() { const d = St.dialog('Klausur-Ampel', ''); d.appendChild(G.Learn.ampelCard()); d.querySelectorAll('.ampch').forEach(b => b.addEventListener('click', () => { St.closeDialog(); go('learn'); })); }
+function showAmpel() { const d = St.dialog('Klausur-Ampel', ''); d.appendChild(G.Learn.ampelCard({ onNavigate: () => { St.closeDialog(); go('learn'); } })); }
 function renderXP() {
   const l = St.level(), [a, b] = St.lvBounds(l);
   const rd = G.Learn.readiness();
-  $('xpBox').innerHTML = '<button class="ghost railamp" id="ampBtn" title="' + G.Learn.CTXT[rd.color] + ' (' + Math.round(100 * rd.score) + ' %) – klicken für Details">' + G.Learn.lamp(rd.color, 13) + '<small>' + Math.round(100 * rd.score) + ' %</small></button>' + 'Level ' + l + '<b>' + S.xp + ' XP</b><div class="lvbar"><i style="width:' + Math.round(100 * (S.xp - a) / (b - a)) + '%"></i></div>' + (S.streak.n ? '🔥 ' + S.streak.n + ' Tag' + (S.streak.n > 1 ? 'e' : '') : '');
+  const pc = rd.neutral ? '–' : Math.round(100 * rd.score) + ' %';
+  $('xpBox').innerHTML = '<button class="ghost railamp" id="ampBtn" title="' + G.Learn.CTXT[rd.color] + (rd.neutral ? '' : ' (' + pc + ')') + ' – klicken für Details">' + G.Learn.lamp(rd.color, 13) + '<small>' + pc + '</small></button>' + 'Level ' + l + '<b>' + S.xp + ' XP</b><div class="lvbar"><i style="width:' + Math.round(100 * (S.xp - a) / (b - a)) + '%"></i></div>' + (S.streak.n ? '🔥 ' + S.streak.n + ' Tag' + (S.streak.n > 1 ? 'e' : '') : '');
   $('ampBtn').onclick = showAmpel;
 }
 
 /* ---------------- Home: Editor ---------------- */
-const ed = new G.RktEditor.CodeEditor($('ed'), { value: S.homeCode || DEFAULT_CODE, minLines: 12, onRun: runHome, onChange: v => { S.homeCode = v; clearTimeout(ed && ed._t); ed._t = setTimeout(St.save, 400); } });
+const ed = new G.RktEditor.CodeEditor($('ed'), { value: S.homeCode || DEFAULT_CODE, minLines: 12, onRun: runHome, onChange: v => { S.homeCode = v; if (!file.dirty) setDirty(true); clearTimeout(ed && ed._t); ed._t = setTimeout(St.save, 400); } });
 let lastRes = null;
 function tab(name) { document.querySelectorAll('#cons .ctabs button[data-ct]').forEach(b => b.classList.toggle('on', b.dataset.ct === name)); document.querySelectorAll('#cons .cpane').forEach(p => p.classList.toggle('on', p.id === 'p-' + name)); }
 document.querySelectorAll('#cons .ctabs button[data-ct]').forEach(b => b.onclick = () => { tab(b.dataset.ct); if (b.dataset.ct === 'step' && !$('p-step').dataset.code) buildStepper(); });
@@ -81,18 +101,128 @@ function runHome() {
 }
 function buildStepper() {
   const p = $('p-step'); p.innerHTML = ''; p.dataset.code = 1;
-  p.appendChild(V.el('div', { class: 'cinfo' }, 'Das <b>Ersetzungsmodell</b> aus der Vorlesung: In jedem Schritt wird der markierte Teilausdruck durch einen einfacheren, gleichwertigen ersetzt – bis nur noch ein Wert übrig ist. Definitionen werden übersprungen, Tests nicht ausgewertet.'));
+  p.appendChild(V.el('div', { class: 'cinfo' }, '<b>Ersetzungsmodell</b> wie in Foliensatz 4 (Syntax und Semantik von Racket): In jedem Schritt wird genau ein Teilausdruck – der <b>fett markierte</b> – durch einen gleichwertigen, einfacheren ersetzt, bis nur noch ein Wert übrig ist. Zuerst werden die Argumente von links nach rechts ausgewertet, dann wird der Funktionsname durch seinen lambda-Ausdruck ersetzt und schließlich jeder formale Parameter im Rumpf durch das Argument. Für <code>cond</code> gilt: erste Bedingung auswerten, bei <code>#false</code> Klausel streichen, bei <code>#true</code> durch die Antwort ersetzen. Mit <b>Nächster Schritt</b> (oder Pfeil rechts) schreibst du Zeile für Zeile darunter – alle Schritte bleiben stehen. Definitionen werden übersprungen, Tests nicht ausgewertet.'));
   p.appendChild(V.stepperView(ed.value));
 }
 $('bRun').onclick = runHome;
 $('bStep').onclick = () => { tab('step'); buildStepper(); };
 $('bFmt').onclick = () => ed.format();
-$('bReset').onclick = () => { const b = St.dialog('Editor zurücksetzen?', '<p>Dein aktueller Code wird durch das Startbeispiel ersetzt.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="rN">Abbrechen</button><button class="pri" id="rY">Zurücksetzen</button></div>'); b.querySelector('#rN').onclick = St.closeDialog; b.querySelector('#rY').onclick = () => { ed.value = DEFAULT_CODE; S.homeCode = DEFAULT_CODE; St.save(); St.closeDialog(); }; };
+$('bReset').onclick = () => { const b = St.dialog('Editor zurücksetzen?', '<p>Dein aktueller Code wird durch das Startbeispiel ersetzt.' + (file.dirty ? ' <b>Ungespeicherte Änderungen' + (file.name ? ' in ' + esc(file.name) : '') + ' gehen dabei verloren.</b>' : '') + '</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="rN">Abbrechen</button><button class="pri" id="rY">Zurücksetzen</button></div>'); b.querySelector('#rN').onclick = St.closeDialog; b.querySelector('#rY').onclick = () => { St.closeDialog(); loadDoc(DEFAULT_CODE, null); }; };
 $('bSave').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(ed.value).then(() => St.toast('Code in die Zwischenablage kopiert'), () => St.toast('Kopieren nicht möglich – markiere den Code und drücke Strg+C')); };
-$('bOpen').onclick = () => $('fIn').click();
-$('fIn').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { ed.value = t; S.homeCode = t; St.save(); St.toast(f.name + ' geöffnet'); }); e.target.value = ''; };
+
+/* ---------------- Dateien: .rkt speichern und öffnen ----------------
+   Mit File System Access API (Chrome, Edge, Opera): echter Speichern-Dialog,
+   danach überschreibt Strg/Cmd+S dieselbe Datei. Sonst: Download mit Dateinamen. */
+const FSA = typeof window.showSaveFilePicker === 'function' && window.isSecureContext;
+const RKT_TYPES = [{ description: 'Racket-Datei', accept: { 'text/plain': ['.rkt'] } }];
+const file = Object.assign({ name: null, dirty: false, crlf: false }, S.file || {});
+let fileHandle = null;
+function setDirty(d) { file.dirty = d; S.file = { name: file.name, dirty: file.dirty, crlf: file.crlf }; St.save(); fileUI(); }
+function fileUI() {
+  $('fileName').textContent = file.name || 'unbenannt.rkt';
+  const st = $('fileState');
+  st.textContent = file.dirty ? '● nicht gespeichert' : file.name ? '✓ gespeichert' : '';
+  st.className = 'fstate' + (file.dirty ? ' dirty' : '');
+  $('fileInfo').title = (file.name ? 'Datei: ' + file.name : 'Noch nicht als Datei gespeichert') + (file.dirty ? ' – es gibt ungespeicherte Änderungen' : '');
+  document.title = (file.dirty ? '● ' : '') + (file.name || 'unbenannt.rkt') + ' – RacketLab';
+}
+function fileText() { return file.crlf ? ed.value.replace(/\n/g, '\r\n') : ed.value; }
+function cleanName(n) { n = String(n || '').trim().replace(/[\\/:*?"<>|]+/g, '-'); if (!n) return null; return /\.rkt$/i.test(n) ? n : n.replace(/\.(txt|scm)$/i, '') + '.rkt'; }
+function askName(def) {
+  return new Promise(res => {
+    const b = St.dialog('Speichern als .rkt-Datei', '<p style="margin-top:0">Dateiname:</p><input type="text" id="fnIn" style="width:100%;font-family:var(--mono)" value="' + esc(def) + '" aria-label="Dateiname"><p class="mu" style="font-size:13px">Dein Browser unterstützt keinen direkten Speichern-Dialog für Dateien. Die Datei wird deshalb <b>heruntergeladen</b> – je nach Browser-Einstellung fragt er nach dem Speicherort, sonst landet sie im Download-Ordner. Weitere Speichervorgänge mit Strg/Cmd+S laden die aktualisierte Datei unter demselben Namen herunter.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="fnN">Abbrechen</button><button class="pri" id="fnY">Speichern</button></div>');
+    const inp = b.querySelector('#fnIn'); let done = false;
+    const fin = v => { if (done) return; done = true; St.closeDialog(); res(v); };
+    b.querySelector('#fnN').onclick = () => fin(null);
+    b.querySelector('#fnY').onclick = () => { const n = cleanName(inp.value); if (!n) { inp.focus(); return; } fin(n); };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); b.querySelector('#fnY').click(); } };
+    St.onDialogClose(() => fin(null));
+    setTimeout(() => { inp.focus(); const k = inp.value.toLowerCase().lastIndexOf('.rkt'); inp.setSelectionRange(0, k > 0 ? k : inp.value.length); }, 30);
+  });
+}
+function download(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+let saving = false;
+async function saveFile(saveAs) {
+  if (saving) return false; saving = true;
+  try {
+    const text = fileText();
+    if (FSA) {
+      try {
+        if (!fileHandle || saveAs) fileHandle = await window.showSaveFilePicker({ suggestedName: file.name || 'unbenannt.rkt', types: RKT_TYPES });
+        const w = await fileHandle.createWritable(); await w.write(new Blob([text], { type: 'text/plain;charset=utf-8' })); await w.close();
+        file.name = fileHandle.name; setDirty(false); St.toast('Gespeichert: ' + file.name); return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return false;
+        fileHandle = null; // z. B. in eingebetteten Ansichten nicht erlaubt → Download
+      }
+    }
+    if (!file.name || saveAs) { const n = await askName(file.name || 'unbenannt.rkt'); if (!n) return false; file.name = n; }
+    download(text, file.name); setDirty(false); St.toast(file.name + ' gespeichert (heruntergeladen)'); return true;
+  } finally { saving = false; }
+}
+/* Vor dem Ersetzen des Editorinhalts: ungespeicherte Änderungen nicht unbemerkt verlieren */
+function confirmDiscard(what) {
+  if (!file.dirty) return Promise.resolve(true);
+  return new Promise(res => {
+    const b = St.dialog('Ungespeicherte Änderungen', '<p style="margin-top:0">' + (file.name ? 'In <b>' + esc(file.name) + '</b>' : 'Im Editor') + ' gibt es Änderungen, die noch nicht als Datei gespeichert wurden. ' + esc(what || 'Vorher speichern?') + '</p><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="ghost" id="cdC">Abbrechen</button><button id="cdD">Nicht speichern</button><button class="pri" id="cdS">Speichern</button></div>');
+    let done = false; const fin = v => { if (done) return; done = true; res(v); };
+    b.querySelector('#cdC').onclick = () => { fin(false); St.closeDialog(); };
+    b.querySelector('#cdD').onclick = () => { fin(true); St.closeDialog(); };
+    b.querySelector('#cdS').onclick = async () => { done = true; St.closeDialog(); res(await saveFile(false)); };
+    St.onDialogClose(() => fin(false));
+  });
+}
+/* neues Dokument in den Editor laden (name = null: unbenannt) */
+function loadDoc(text, name, handle) {
+  file.crlf = /\r\n/.test(text);
+  ed.value = text; S.homeCode = ed.value; file.name = name || null; fileHandle = handle || null;
+  setDirty(false);
+}
+function decode(buf) {
+  try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), enc: 'utf-8' }; }
+  catch (e) { return { text: new TextDecoder('windows-1252').decode(buf), enc: 'windows-1252' }; }
+}
+async function readFile(f, handle) {
+  const d = decode(await f.arrayBuffer());
+  loadDoc(d.text, f.name, handle);
+  St.toast(f.name + ' geöffnet' + (d.enc !== 'utf-8' ? ' (als Windows-1252 gelesen – wird als UTF-8 gespeichert)' : ''));
+  if (view !== 'home') go('home');
+}
+async function openFile() {
+  if (!(await confirmDiscard('Vor dem Öffnen einer anderen Datei speichern?'))) return;
+  if (FSA && typeof window.showOpenFilePicker === 'function') {
+    try { const [h] = await window.showOpenFilePicker({ types: [{ description: 'Racket-Datei', accept: { 'text/plain': ['.rkt', '.scm', '.txt'] } }] }); await readFile(await h.getFile(), h); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  $('fIn').click();
+}
+$('bOpen').onclick = openFile;
+$('bSaveFile').onclick = () => saveFile(false);
+$('bSaveAs').onclick = () => saveFile(true);
+$('fIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f, null); };
+// Tastenkürzel: Strg/Cmd+S speichern, +Umschalt: speichern unter, Strg/Cmd+O öffnen – Browser-Funktion unterdrücken
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = (e.key || '').toLowerCase();
+  if (k !== 's' && k !== 'o') return;
+  e.preventDefault(); e.stopPropagation();
+  if (view !== 'home') { St.toast(k === 's' ? 'Dein Code hier wird automatisch gespeichert. Als .rkt-Datei speichern kannst du im Editor.' : 'Dateien öffnen kannst du im Editor.'); return; }
+  if (k === 's') saveFile(e.shiftKey); else if (!e.shiftKey) openFile();
+}, true);
+fileUI();
+
+/* ---------------- Auto-Vervollständigung (Schalter, standardmäßig aus) ---------------- */
+$('acTgl').checked = !!S.autocomplete; G.RktEditor.setAutocomplete(!!S.autocomplete);
+$('acTgl').onchange = e => { S.autocomplete = e.target.checked; G.RktEditor.setAutocomplete(S.autocomplete); St.save(); St.toast('Autovervollständigung ' + (S.autocomplete ? 'eingeschaltet – Vorschläge ab 2 Zeichen, Strg+Leertaste öffnet die Liste' : 'ausgeschaltet')); ed.focus(); };
 $('boxGo').onclick = () => { const r = R.run($('boxIn').value); const o = $('boxOut'); o.innerHTML = ''; const v = r.out.find(x => x.kind === 'value'); if (r.error) o.appendChild(V.renderOutput(r)); else if (v && (v.value instanceof R.Pair || v.value instanceof R.StructVal)) o.appendChild(V.boxView(v.value)); else o.innerHTML = '<div class="cinfo">Das Ergebnis ist keine Liste/Struktur: ' + V.ov(v ? v.text : '–') + '</div>'; };
-function openInEditor(code, run) { go('home'); ed.value = code; S.homeCode = code; St.save(); if (run) runHome(); else St.toast('Code in den Editor übernommen'); }
+async function openInEditor(code, run) {
+  if (!(await confirmDiscard('Der Editorinhalt wird gleich durch das Beispiel ersetzt. Vorher speichern?'))) return;
+  go('home'); loadDoc(code, null); if (run) runHome(); else St.toast('Code in den Editor übernommen');
+}
 
 /* ---------------- Splitter ---------------- */
 function drag(handle, onMove) {
@@ -165,9 +295,8 @@ $('bSettings').onclick = () => {
 };
 
 /* ---------------- Start ---------------- */
-G.App = { go, openInEditor, renderXP, runHome, showAmpel };
+G.App = { go, route, openInEditor, renderXP, runHome, showAmpel, saveFile, openFile };
 renderXP(); renderSide();
-const h = (location.hash || '').slice(1);
-if (h === 'learn' || /^k\d/.test(h)) go('learn', /^k\d/.test(h) ? h : null); else if (h === 'test' || h === 'exam') go(h); else go('home');
+routing = true; try { fromHash((location.hash || '').slice(1)); } finally { routing = false; }
 St.touchStreak(); renderXP();
 })(window);

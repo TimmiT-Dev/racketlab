@@ -27,8 +27,21 @@ const TOPICS = [
   ['Funktionen als Ergebnis (Typ 2)', 'EidP11', '2017 (flip, Wert/Typ)', 'k10l5'],
 ];
 
-function show() {
-  const P = $('examRoot'); P.innerHTML = '';
+const EXAM_XP = 60; // XP bei voller Punktzahl (90/90)
+let running = null;
+/* opts.reset: erneuter Klick auf den aktiven Menüpunkt → Übersicht; ohne reset bleibt der Zustand erhalten */
+function show(opts) {
+  opts = opts || {};
+  const P = $('examRoot');
+  if (G.App && G.App.route) G.App.route('exam');
+  if (!opts.reset && !opts.force && P.children.length) return;
+  if (running && !opts.force) {
+    const b = St.dialog('Probeklausur abbrechen?', '<p>Die Probeklausur läuft noch. Wenn du zur Klausur-Übersicht wechselst, wird sie <b>ohne Wertung abgebrochen</b> (deine Codeantworten bleiben gespeichert).</p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="eN">Weiterschreiben</button><button class="pri" id="eY">Abbrechen und zur Übersicht</button></div>');
+    b.querySelector('#eN').onclick = St.closeDialog; b.querySelector('#eY').onclick = () => { St.closeDialog(); running.stop(); show({ force: true }); };
+    return;
+  }
+  running = null;
+  P.innerHTML = '';
   const w = el('div', { class: 'pagew' });
   const last = S.exam;
   w.innerHTML = '<div class="lhead"><div class="kick">Prüfungstraining</div><h1>Klausur</h1><div class="goal">Hier ist deine Klausureinsicht ausgewertet: Was aus den Fotos sicher hervorgeht (<span class="src n">belegt</span>) und was erschlossen ist (<span class="src i">interpretiert</span>). Darauf aufgebaut: eine realistische <b>Probeklausur</b> (90 Punkte, 90 Minuten) mit automatischer Auswertung und vollständigen Musterlösungen.</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="pri" id="exStart">Probeklausur starten (90 Min.)</button><button id="exPractice">Üben mit Ausführen-Button</button>' + (last ? '<span class="mu" style="align-self:center">Letzter Versuch: <b>' + last.total + ' / 90</b> (' + esc(last.d) + ')</span>' : '') + '</div></div>';
@@ -66,23 +79,36 @@ function start(examMode) {
   let left = 90 * 60; const tEl = head.querySelector('#exTim');
   const tick = () => { tEl.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); if (left <= 0) { St.toast('Zeit abgelaufen – die Klausur wird abgegeben.'); submit(); } left--; };
   tick(); const tm = setInterval(tick, 1000);
-  head.querySelector('#exBack').onclick = () => { clearInterval(tm); show(); };
+  running = { stop: () => { clearInterval(tm); running = null; } };
+  head.querySelector('#exBack').onclick = () => { clearInterval(tm); running = null; show({ force: true }); };
   let done = false;
   function submit() {
-    if (done) return; done = true; clearInterval(tm);
-    let auto = 0, autoMax = 0;
-    graders.forEach(g => { const r = g.grade(); if (r.auto) { auto += r.pts; autoMax += r.max; } });
+    if (done) return; done = true; clearInterval(tm); running = null;
+    let auto = 0, autoMax = 0; const units = []; // units: einzeln bewertete Aufgaben {pts, max}
+    graders.forEach(g => { const r = g.grade(); if (r.auto) { auto += r.pts; autoMax += r.max; (r.units || [{ pts: r.pts, max: r.max }]).forEach(u => units.push(u)); } });
+    const maxTotal = X.tasks.reduce((a, t) => a + t.pts, 0) || 90;
     const res = el('div', { class: 'card', style: 'margin:12px 0' });
     head.innerHTML = '<h2>Auswertung</h2><span class="grow"></span><button id="exAgain">Zur Übersicht</button>';
-    head.querySelector('#exAgain').onclick = show;
+    head.querySelector('#exAgain').onclick = () => show({ force: true });
+    let xpGiven = 0, xpT = null;
+    const award = why => { const xr = St.scoreXP(cur.total, maxTotal, EXAM_XP); const delta = xr.xp - xpGiven; if (delta) { xpGiven = xr.xp; St.addXP(delta, why); } };
+    const cur = { total: 0 };
     const upd = () => {
-      const self = graders.filter(g => g.self).reduce((a, g) => a + g.selfPts(), 0);
-      const total = Math.round((auto + self) * 2) / 2;
-      res.innerHTML = '<h3>Ergebnis: ' + total + ' / 90 Punkte (' + Math.round(100 * total / 90) + ' %)</h3><div class="mu">Automatisch bewertet: ' + (Math.round(auto * 2) / 2) + ' / ' + autoMax + ' · Selbst bewertet (offene Aufgaben): ' + self + '. Trage bei den offenen Aufgaben deine Punkte anhand der Musterlösung ein.</div><div style="height:10px;background:var(--p2);border-radius:5px;margin-top:8px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(100 * total / 90) + '%;background:' + (total >= 45 ? 'var(--ok)' : 'var(--wa)') + '"></i></div><p style="margin:8px 0 0">' + (total >= 45 ? 'Bestanden (Annahme: 50 %). ' : 'Noch nicht bestanden (Annahme: 50 %). ') + 'Schau dir bei jeder Aufgabe die Musterlösung an und wiederhole die verlinkten Lektionen.</p>';
-      S.exam = { d: new Date().toLocaleString('de-DE'), total, auto }; St.save();
+      const selfG = graders.filter(g => g.self);
+      const self = selfG.reduce((a, g) => a + g.selfPts(), 0);
+      const total = Math.round((auto + self) * 2) / 2; cur.total = total;
+      const xr = St.scoreXP(total, maxTotal, EXAM_XP);
+      const cnt = St.countClasses(units.concat(selfG.filter(g => g.rated).map(g => ({ pts: g.selfPts(), max: g.max }))));
+      const unrated = selfG.filter(g => !g.rated).length;
+      res.innerHTML = '<h3>Ergebnis: ' + total + ' / ' + maxTotal + ' Punkte (' + Math.round(100 * total / maxTotal) + ' %)</h3><div class="mu">Automatisch bewertet: ' + (Math.round(auto * 2) / 2) + ' / ' + autoMax + ' · Selbst bewertet (offene Aufgaben): ' + self + '. Trage bei den offenen Aufgaben deine Punkte anhand der Musterlösung ein.</div><div style="height:10px;background:var(--p2);border-radius:5px;margin-top:8px;overflow:hidden"><i style="display:block;height:100%;width:' + Math.round(100 * total / maxTotal) + '%;background:' + (total >= maxTotal / 2 ? 'var(--ok)' : 'var(--wa)') + '"></i></div><p style="margin:8px 0 0">' + (total >= maxTotal / 2 ? 'Bestanden (Annahme: 50 %). ' : 'Noch nicht bestanden (Annahme: 50 %). ') + 'Schau dir bei jeder Aufgabe die Musterlösung an und wiederhole die verlinkten Lektionen.</p>' +
+        '<div class="xpsum"><div><span class="xpbig">' + xr.xp + ' / ' + EXAM_XP + ' XP</span><div class="mu" style="font-size:13px">XP = ' + EXAM_XP + ' × erreichte Punkte ÷ ' + maxTotal + ' (gerundet). Alles richtig = ' + EXAM_XP + ' XP, nichts richtig = 0 XP, dazwischen anteilig – die Punkte jeder Aufgabe zählen mit ihrem Gewicht.</div></div>' +
+        '<div class="gcount"><span class="g-ok">✓ ' + cnt.richtig + ' richtig</span><span class="g-part">◐ ' + cnt.teilweise + ' teilweise richtig</span><span class="g-no">✗ ' + cnt.falsch + ' falsch</span>' + (unrated ? '<span class="mu">' + unrated + ' offene Aufgabe' + (unrated > 1 ? 'n' : '') + ' noch nicht selbst bewertet</span>' : '') + '</div></div>';
+      S.exam = { d: new Date().toLocaleString('de-DE'), total, auto };
+      if (S.amp) S.amp.exam = S.exam;
+      St.save();
     };
-    graders.forEach(g => g.onSelf = upd);
-    head.after(res); upd(); St.badge('exam'); St.addXP(60, 'Probeklausur abgegeben');
+    graders.forEach(g => g.onSelf = () => { upd(); clearTimeout(xpT); xpT = setTimeout(() => award('Selbstbewertung Probeklausur'), 900); });
+    head.after(res); upd(); St.badge('exam'); award('Probeklausur (' + Math.round(100 * cur.total / maxTotal) + ' % der Punkte)');
     w.querySelectorAll('.task').forEach((t, k) => { const b = el('button', { class: 'sm', style: 'margin:0 14px 12px' }, 'Passende Lektion wiederholen →'); b.onclick = () => G.App.go('learn', X.tasks[k].lesson); t.appendChild(b); });
     P.scrollTop = 0;
   }
@@ -101,7 +127,7 @@ function part(p, examMode, graders, t) {
       g.appendChild(b); it._b = b;
     });
     d.appendChild(g);
-    graders.push({ grade: () => { let pts = 0; p.items.forEach((it, k) => { const ok = ans[k] === it[1]; if (ok) pts++; it._b.dataset.locked = 1; it._b.after(el('div', { class: ok ? 'pass' : 'fail', style: 'grid-column:1/-1;font-size:13px;margin:-2px 0 6px' }, (ok ? '✓' : '✗ richtig: ' + (it[1] ? 'wahr' : 'falsch')) + (it[2] && !ok ? ' – ' + it[2] : ''))); }); return { auto: true, pts, max: p.items.length }; } });
+    graders.push({ grade: () => { let pts = 0; const units = []; p.items.forEach((it, k) => { const ok = ans[k] === it[1]; if (ok) pts++; units.push({ pts: ok ? 1 : 0, max: 1 }); it._b.dataset.locked = 1; it._b.after(el('div', { class: ok ? 'pass' : 'fail', style: 'grid-column:1/-1;font-size:13px;margin:-2px 0 6px' }, (ok ? '✓' : '✗ richtig: ' + (it[1] ? 'wahr' : 'falsch')) + (it[2] && !ok ? ' – ' + it[2] : ''))); }); return { auto: true, pts, max: p.items.length, units }; } });
   } else if (p.type === 'valtype') {
     p.items.forEach((it, k) => {
       const box = el('div', { style: 'border:1px solid var(--bd);border-radius:10px;padding:8px 12px;margin:8px 0' });
@@ -143,12 +169,12 @@ function part(p, examMode, graders, t) {
   } else if (p.type === 'free') {
     d.innerHTML = (p.task ? '<div>' + p.task + ' <span class="pts">(' + p.pts + ' P.)</span></div>' : '') + '<textarea class="free" placeholder="' + esc(p.ph || '') + '" aria-label="Deine Antwort"></textarea><div class="out"></div>';
     const ta = d.querySelector('textarea'); const key = 'examf_' + t.no + '_' + (p.task || '').length; ta.value = S[key] || ''; ta.oninput = () => { S[key] = ta.value; clearTimeout(d._t); d._t = setTimeout(St.save, 600); };
-    const g = { self: true, val: 0, selfPts: () => g.val, grade: () => {
+    const g = { self: true, val: 0, max: p.pts, rated: false, selfPts: () => g.val, grade: () => {
       ta.readOnly = true; const out = d.querySelector('.out');
       const sol = el('div', { class: 'sol' }, '<b>Musterlösung</b>' + (p.solution ? '<div>' + p.solution + '</div>' : '') + '<div class="mu" style="font-size:13px;margin-top:6px"><b>Bewertungsschema:</b> ' + esc(p.rubric) + '</div>');
       if (p.stepCode) { const sv = V.stepperView(p.stepCode, { compact: true, showAll: true }); sol.appendChild(el('div', { class: 'mu', style: 'font-size:13px;margin-top:8px' }, 'Vollständige Auswertung (vom Interpreter erzeugt):')); sol.appendChild(sv); }
       const inp = el('label', { style: 'display:block;margin-top:8px' }, 'Meine Punkte (Selbsteinschätzung): <input type="number" min="0" max="' + p.pts + '" step="0.5" value="0" style="width:80px"> / ' + p.pts);
-      inp.querySelector('input').oninput = e => { g.val = Math.max(0, Math.min(p.pts, +e.target.value || 0)); g.onSelf && g.onSelf(); };
+      inp.querySelector('input').oninput = e => { g.val = Math.max(0, Math.min(p.pts, +e.target.value || 0)); g.rated = e.target.value !== ''; g.onSelf && g.onSelf(); };
       sol.appendChild(inp); out.appendChild(sol);
       return { auto: false };
     } };
@@ -157,5 +183,5 @@ function part(p, examMode, graders, t) {
   return d;
 }
 
-G.ExamView = { show };
+G.ExamView = { show, isRunning: () => !!running, EXAM_XP };
 })(window);

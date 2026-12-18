@@ -926,10 +926,24 @@ function ptRaw(t, opt, h) {
 }
 // Hübsche, mehrzeilige Darstellung als HTML mit Hervorhebung
 const WIDTH = 58;
+// cond wird wie in den Folien (EidP04/09) immer mit einer Klausel pro Zeile geschrieben
+function hasCond(t) {
+  if (!t || typeof t !== 'object') return false;
+  switch (t.T) {
+    case 'cond': return true;
+    case 'lambda': return hasCond(t.body);
+    case 'app': return hasCond(t.fn) || t.args.some(hasCond);
+    case 'if': return hasCond(t.test) || hasCond(t.then) || hasCond(t.else);
+    case 'and': case 'or': return t.xs.some(hasCond);
+    case 'let': return t.binds.some(b => hasCond(b.init)) || hasCond(t.body);
+    case 'local': return t.defs.some(d => d.expr && hasCond(d.expr)) || hasCond(t.body);
+  }
+  return false;
+}
 function pp(t, opt, ind) {
   const flat = pt(t, opt);
   const mark = s => (HL && HL.has(t)) ? '<span class="hl">' + s + '</span>' : s;
-  if (flat.length + ind <= WIDTH || t.T === 'const' || t.T === 'var') return pt(t, opt, true);
+  if ((flat.length + ind <= WIDTH && !hasCond(t)) || t.T === 'const' || t.T === 'var') return pt(t, opt, true);
   const I = n => '\n' + ' '.repeat(n);
   let s;
   switch (t.T) {
@@ -981,6 +995,8 @@ function stepProgram(code, opts) {
       for (let k = 0; k < maxSteps; k++) {
         const r = red(cur, S, null);
         if (!r) { g.done = true; break; }
+        // Schritte, die nichts Sichtbares ändern (z. B. (list 7) → (list 7)), werden nicht als eigener Schritt notiert
+        if (pt(r.t, OPT) === pt(cur, OPT)) { cur = r.t; g.terms[g.terms.length - 1] = cur; continue; }
         g.froms.push(r.from); g.tos.push(r.to); g.notes.push(r.rule);
         cur = r.t; g.terms.push(cur);
       }
@@ -996,6 +1012,7 @@ function stepProgram(code, opts) {
   }
   return { groups, lifted: S.lifted };
 }
+function short(t, max) { max = max || 48; const s = pt(t, OPT, false); return s.length > max ? s.slice(0, max - 1) + '…' : s; }
 function isFunVal(v) { return v instanceof Closure || v instanceof Prim; }
 function isValT(t, S) {
   if (t.T === 'const' || t.T === 'lambda') return true;
@@ -1023,7 +1040,7 @@ function red(t, S) {
       if (v && isFunVal(v)) return null;
       const val = S.env.lookup(t.name, t.src);
       const nt = { T: 'const', v: val, src: t.src };
-      return { t: nt, from: t, to: nt, rule: 'Der Name ' + t.name + ' wird durch seinen Wert ersetzt.' };
+      return { t: nt, from: t, to: nt, rule: 'Der Name ' + t.name + ' wird durch seinen Wert ' + short(nt) + ' ersetzt.' };
     }
     case 'app': {
       // erst Operator, dann Argumente von links nach rechts
@@ -1037,13 +1054,13 @@ function red(t, S) {
         if (L.params.length !== t.args.length) err('Funktion: erwartet ' + L.params.length + ' Argumente, bekommen: ' + t.args.length, t.src);
         const m = new Map(); L.params.forEach((p, k) => m.set(p, t.args[k]));
         const nt = subst(L.body, m);
-        return { t: nt, from: t, to: nt, rule: 'Ersetzungsmodell: Im Rumpf wird jeder Parameter durch sein Argument ersetzt (' + L.params.map((p, k) => p + ' → ' + pt(t.args[k], OPT)).join(', ') + ').' };
+        return { t: nt, from: t, to: nt, rule: 'Ersetzungsmodell für Funktionsanwendungen: Der Rumpf wird ausgewertet, dabei wird jeder formale Parameter durch das ausgewertete Argument ersetzt (' + L.params.map((p, k) => p + ' := ' + short(t.args[k])).join(', ') + ').' };
       }
       let f;
       if (t.fn.T === 'var') f = lookupSoft(t.fn.name, S); else if (t.fn.T === 'const') f = t.fn.v;
       if (f instanceof Closure && (f.env === S.env || f.env === S.env.parent)) {
         const lam = f.lam; const nt = C(t, { fn: lam });
-        return { t: nt, from: t.fn, to: lam, rule: 'Der Funktionsname ' + (t.fn.T === 'var' ? t.fn.name : '') + ' wird durch seine Definition (den lambda-Ausdruck) ersetzt.' };
+        return { t: nt, from: t.fn, to: lam, rule: 'Der Funktionsname ' + (t.fn.T === 'var' ? t.fn.name : '') + ' wird durch seinen Wert ersetzt – den lambda-Ausdruck aus der Definition.' };
       }
       if (f instanceof Prim || f instanceof Closure) {
         const args = t.args.map(a => termValue(a, S));
@@ -1051,21 +1068,21 @@ function red(t, S) {
         const v = f instanceof Prim ? callPrim(f, args, t.src) : apply(f, args, t.src);
         TRACE = old;
         const nt = valueTerm(v, t.src);
-        return { t: nt, from: t, to: nt, rule: (f instanceof Prim ? 'Eingebaute Funktion ' + f.name + ' wird angewendet.' : 'Funktion wird angewendet.') };
+        return { t: nt, from: t, to: nt, rule: (f instanceof Prim ? 'Eingebaute (primitive) Funktion ' + f.name + ': ' + short(t) + ' wird durch den Wert ' + short(nt) + ' ersetzt.' : 'Funktion wird angewendet: ' + short(t) + ' ergibt ' + short(nt) + '.') };
       }
       err('Funktionsaufruf: Nach der öffnenden Klammer muss eine Funktion stehen, gefunden: ' + pt(t.fn, OPT), t.src);
     }
     case 'cond': {
       if (!t.clauses.length) err('cond: Alle Fragen ergaben #false', t.src);
       const c0 = t.clauses[0];
-      if (c0.isElse) return { t: c0.body, from: t, to: c0.body, rule: 'Nur noch die else-Klausel ist übrig: Das cond wird durch ihre Antwort ersetzt.' };
+      if (c0.isElse) return { t: c0.body, from: t, to: c0.body, rule: 'Auswertungsregel für cond: Die erste Klausel ist die else-Klausel – das cond wird durch ihre Antwort ersetzt.' };
       if (!isValT(c0.test, S)) { const r = red(c0.test, S); const cl = t.clauses.slice(); cl[0] = Object.assign({}, c0, { test: r.t }); return { t: C(t, { clauses: cl }), from: r.from, to: r.to, rule: r.rule }; }
       const v = c0.test.T === 'const' ? c0.test.v : null;
-      if (v === true) return { t: c0.body, from: t, to: c0.body, rule: 'Die erste Frage ergibt #true: Das ganze cond wird durch die zugehörige Antwort ersetzt.' };
+      if (v === true) return { t: c0.body, from: t, to: c0.body, rule: 'Auswertungsregel für cond: Die erste Bedingung ist #true – das ganze cond wird durch die zugehörige Antwort ersetzt.' };
       if (v === false) {
         if (t.clauses.length === 1) err('cond: Alle Fragen ergaben #false', t.src);
         const nt = C(t, { clauses: t.clauses.slice(1) });
-        return { t: nt, from: t, to: nt, rule: 'Die erste Frage ergibt #false: Diese Klausel wird gestrichen.' };
+        return { t: nt, from: t, to: nt, rule: 'Auswertungsregel für cond: Die erste Bedingung ist #false – diese Klausel wird gestrichen.' };
       }
       err('cond: Die Frage ergab keinen Wahrheitswert, sondern ' + pt(c0.test, OPT), c0.test.src);
     }

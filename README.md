@@ -5,13 +5,18 @@ Interaktiver Lerntrainer für die DrRacket-Lehrsprache **„Zwischenstufe mit la
 ## Funktionen
 
 - **Editor mit Interpreter**: Racket-Code schreiben und mit <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> ausführen, inkl. `check-expect`-Tests und verständlicher Fehlermeldungen
-- **Ersetzungsmodell-Stepper**: Auswertung Schritt für Schritt nachvollziehen
+- **Farbige Klammerpaare**: zusammengehörige `()`, `[]`, `{}` in derselben Farbe, fehlende, überzählige oder falsch geschlossene Klammern rot markiert (auch in der Zeilennummer)
+- **Auto-Vervollständigung** (standardmäßig aus, Schalter über dem Editor): Vorschläge für Sprachelemente, eingebaute und eigene Funktionen; <kbd>↑</kbd>/<kbd>↓</kbd>, <kbd>Enter</kbd>/<kbd>Tab</kbd>, <kbd>Esc</kbd>, <kbd>Strg</kbd> + <kbd>Leertaste</kbd>
+- **`.rkt`-Dateien speichern und öffnen**: <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd> speichert (beim ersten Mal mit Speichern-Dialog, danach in dieselbe Datei; in Browsern ohne File System Access API als Download), <kbd>Strg</kbd>/<kbd>Cmd</kbd> + <kbd>O</kbd> öffnet; Dateiname und „nicht gespeichert“-Hinweis im Editor
+- **Ersetzungsmodell wie in Foliensatz 4**: Ausgangsausdruck und jede Umformung mit „=“ untereinander, der zu ersetzende Teilausdruck fett – Schritt für Schritt aufdeckbar, alle Schritte bleiben stehen
 - **Aufrufstapel-Animation** für Rekursion und **Box-Diagramme** für Listen und Strukturen
 - **Lernpfad** mit Kapiteln zu Listen, Rekursion, akkumulierenden Parametern und Funktionen höherer Ordnung
 - **Quiz, Programmieraufgaben und Escape Rooms**
 - **Probeklausur** mit Zeitlimit
 - **Nachschlagewerk** und Beispielsammlung
-- XP, Level, Abzeichen und Lernserie; heller und dunkler Modus
+- XP, Level, Abzeichen und Lernserie; XP in Test und Probeklausur leistungsabhängig (anteilig zu den erreichten Punkten)
+- Klausur-Ampel, die sich jederzeit neutral zurücksetzen lässt, ohne XP oder Fortschritt zu löschen
+- Heller und dunkler Modus
 
 Der Fortschritt wird nur lokal im Browser gespeichert (localStorage, zusätzlich Cookies). Über *Einstellungen* lässt er sich als Code exportieren und auf einem anderen Gerät importieren.
 
