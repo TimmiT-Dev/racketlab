@@ -82,15 +82,15 @@ function renderXP() {
 
 /* ---------------- Home: Editor ---------------- */
 const ed = new G.RktEditor.CodeEditor($('ed'), { value: S.homeCode || DEFAULT_CODE, minLines: 12, onRun: runHome, onChange: v => { S.homeCode = v; if (!file.dirty) setDirty(true); clearTimeout(ed && ed._t); ed._t = setTimeout(St.save, 400); } });
-let lastRes = null;
+let lastRes = null, lastCode = null, staleNote = false;
 function tab(name) { document.querySelectorAll('#cons .ctabs button[data-ct]').forEach(b => b.classList.toggle('on', b.dataset.ct === name)); document.querySelectorAll('#cons .cpane').forEach(p => p.classList.toggle('on', p.id === 'p-' + name)); }
 document.querySelectorAll('#cons .ctabs button[data-ct]').forEach(b => b.onclick = () => { tab(b.dataset.ct); if (b.dataset.ct === 'step' && !$('p-step').dataset.code) buildStepper(); });
 function runHome() {
   const code = ed.value; const t0 = performance.now();
-  const res = R.run(code, { trace: true }); lastRes = res;
+  const res = R.run(code, { trace: true }); lastRes = res; lastCode = code; staleNote = false;
   const ms = Math.round(performance.now() - t0);
   $('runInfo').textContent = 'ausgeführt in ' + ms + ' ms · ' + new Date().toLocaleTimeString('de-DE');
-  const out = $('p-out'); out.innerHTML = '';
+  const out = $('outRes'); out.innerHTML = ''; $('replLog').innerHTML = '';
   out.appendChild(V.renderOutput(res, { onLine: l => ed.gotoLine(l), onBox: v => { tab('box'); $('boxOut').innerHTML = ''; $('boxOut').appendChild(V.boxView(v)); } }));
   if (res.error) ed.setError(res.error.src, res.error.line); else ed.setError(null, null);
   // Aufrufe
@@ -99,6 +99,49 @@ function runHome() {
   if (!document.querySelector('#cons .ctabs button.on[data-ct=trace]')) tab('out');
   S.runs++; St.save(); St.badge('firstrun'); if (S.runs >= 25) St.badge('runs25'); St.touchStreak();
 }
+/* ---------- Eingabezeile der Konsole (wie das Interaktionsfenster in DrRacket) ---------- */
+const replEd = new G.RktEditor.CodeEditor($('replEd'), { minLines: 1, onRun: () => replEval() });
+replEd.host.classList.add('repl-ed'); replEd.ta.setAttribute('aria-label', 'Eingabezeile: Racket-Ausdruck auswerten');
+const replHist = []; let histPos = 0, histDraft = '';
+function replNote(html) { $('replLog').appendChild(V.el('div', { class: 'cinfo rnote' }, html)); }
+function replEval() {
+  const text = replEd.value;
+  if (!text.trim()) return;
+  if (!lastRes) { runHome(); replNote('Der Code aus dem Editor wurde zuerst ausgeführt, damit deine Definitionen hier bekannt sind.'); }
+  else if (ed.value !== lastCode && !staleNote) { staleNote = true; replNote('⚠ Der Code im Editor wurde seit dem letzten Ausführen geändert. Hier gelten noch die alten Definitionen – klicke auf <b>▶ Ausführen</b>, um sie zu übernehmen.'); }
+  if (replHist[replHist.length - 1] !== text) replHist.push(text);
+  histPos = replHist.length; histDraft = '';
+  const log = $('replLog');
+  log.appendChild(V.el('div', { class: 'rin' }, '<span class="rp">&gt;</span><span>' + G.RktEditor.highlight(text) + '</span>'));
+  const res = R.interact(lastRes.env, text);
+  if (res.out.some(o => o.kind !== 'def')) log.appendChild(V.renderOutput(res, { onBox: v => { tab('box'); $('boxOut').innerHTML = ''; $('boxOut').appendChild(V.boxView(v)); } }));
+  replEd.value = '';
+  const p = $('p-out'); p.scrollTop = p.scrollHeight;
+  S.runs++; St.save();
+}
+$('replEd').addEventListener('keydown', e => {
+  if (replEd.ac) return; // Vorschlagsliste offen: Enter übernimmt den Vorschlag
+  const ta = replEd.ta, v = ta.value, s = ta.selectionStart, en = ta.selectionEnd;
+  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    // wie DrRacket: Enter wertet aus, sobald alle Klammern geschlossen sind – sonst neue Zeile
+    let d = 0; for (const tk of G.RktEditor.tokenize(v)) { if (tk.t === 'op') d++; else if (tk.t === 'cl') d--; }
+    if (d <= 0 || !v.trim()) { e.preventDefault(); e.stopImmediatePropagation(); replEval(); }
+    return;
+  }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && s === en && !e.shiftKey && replHist.length) {
+    const up = e.key === 'ArrowUp';
+    if (up ? v.lastIndexOf('\n', s - 1) !== -1 : v.indexOf('\n', s) !== -1) return; // innerhalb mehrzeiliger Eingabe normal bewegen
+    if (up && histPos === 0) return;
+    if (!up && histPos >= replHist.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (histPos === replHist.length) histDraft = v;
+    histPos += up ? -1 : 1;
+    replEd.value = histPos < replHist.length ? replHist[histPos] : histDraft;
+    const end = replEd.value.length; ta.setSelectionRange(end, end);
+  }
+}, true);
+$('outRes').addEventListener('click', e => { if (e.target === $('outRes')) replEd.ta.focus(); });
+
 function buildStepper() {
   const p = $('p-step'); p.innerHTML = ''; p.dataset.code = 1;
   p.appendChild(V.el('div', { class: 'cinfo' }, '<b>Ersetzungsmodell</b> wie in Foliensatz 4 (Syntax und Semantik von Racket): In jedem Schritt wird genau ein Teilausdruck – der <b>fett markierte</b> – durch einen gleichwertigen, einfacheren ersetzt, bis nur noch ein Wert übrig ist. Zuerst werden die Argumente von links nach rechts ausgewertet, dann wird der Funktionsname durch seinen lambda-Ausdruck ersetzt und schließlich jeder formale Parameter im Rumpf durch das Argument. Für <code>cond</code> gilt: erste Bedingung auswerten, bei <code>#false</code> Klausel streichen, bei <code>#true</code> durch die Antwort ersetzen. Mit <b>Nächster Schritt</b> (oder Pfeil rechts) schreibst du Zeile für Zeile darunter – alle Schritte bleiben stehen. Definitionen werden übersprungen, Tests nicht ausgewertet.'));
