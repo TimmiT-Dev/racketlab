@@ -52,6 +52,14 @@ js/app.js             Navigation, Editor-Ansicht, Einstellungen
 js/content/           Lerninhalte (Kapitel, Beispiele, Nachschlagewerk, Klausur)
 ```
 
+## Versionen
+
+Die aktuelle Versionsnummer steht in den *Einstellungen* ganz unten; ein Klick zeigt den Versionsverlauf. Bei jedem Update wird in `js/version.js` oben ein neuer Eintrag mit der um 1 erhöhten Nummer und einer kurzen Beschreibung ergänzt.
+
+## DrRacket-Kompatibilität
+
+Beim Speichern als `.rkt` ergänzt RacketLab den dreizeiligen Metadaten-Kopf, den DrRacket selbst schreibt (`#reader(lib "htdp-intermediate-lambda-reader.ss" "lang")…`). Dadurch öffnet DrRacket die Datei direkt in der Sprache „Zwischenstufe mit lambda“. Dateien, die bereits einen solchen Kopf haben, werden unverändert gespeichert.
+
 ## Datenschutz
 
 RacketLab lädt keine externen Ressourcen, nutzt keine Tracker und sendet keine Daten an Server. Alles läuft im Browser.

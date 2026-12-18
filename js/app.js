@@ -126,7 +126,21 @@ function fileUI() {
   $('fileInfo').title = (file.name ? 'Datei: ' + file.name : 'Noch nicht als Datei gespeichert') + (file.dirty ? ' – es gibt ungespeicherte Änderungen' : '');
   document.title = (file.dirty ? '● ' : '') + (file.name || 'unbenannt.rkt') + ' – RacketLab';
 }
-function fileText() { return file.crlf ? ed.value.replace(/\n/g, '\r\n') : ed.value; }
+/* DrRacket erkennt die Sprache einer .rkt-Datei nur an ihren ersten drei Zeilen (Metadaten-Kopf).
+   Fehlt dieser Kopf, wird er beim Speichern ergänzt – mit „Zwischenstufe mit lambda"
+   (htdp-intermediate-lambda) und denselben Einstellungen, die DrRacket selbst schreibt. */
+const HDR_RE = /^\s*(;[^\n]*\n)*\s*#(reader|lang)\b/;
+function modName(name) { const m = String(name || 'unbenannt').replace(/\.rkt$/i, '').replace(/[\s()\[\]{}",'`;|\\#]+/g, '-').replace(/^-+|-+$/g, ''); return m || 'unbenannt'; }
+function drRacketHeader(name) {
+  return ';; The first three lines of this file were inserted by DrRacket. They record metadata\n' +
+    ';; about the language level of this file in a form that our tools can easily process.\n' +
+    '#reader(lib "htdp-intermediate-lambda-reader.ss" "lang")((modname ' + modName(name) + ') (read-case-sensitive #t) (teachpacks ()) (htdp-settings #(#t constructor repeating-decimal #f #t none #f () #f)))\n';
+}
+function fileText(name) {
+  let t = ed.value;
+  if (!HDR_RE.test(t)) t = drRacketHeader(name || file.name) + t;
+  return file.crlf ? t.replace(/\r?\n/g, '\r\n') : t;
+}
 function cleanName(n) { n = String(n || '').trim().replace(/[\\/:*?"<>|]+/g, '-'); if (!n) return null; return /\.rkt$/i.test(n) ? n : n.replace(/\.(txt|scm)$/i, '') + '.rkt'; }
 function askName(def) {
   return new Promise(res => {
@@ -149,11 +163,10 @@ let saving = false;
 async function saveFile(saveAs) {
   if (saving) return false; saving = true;
   try {
-    const text = fileText();
     if (FSA) {
       try {
         if (!fileHandle || saveAs) fileHandle = await window.showSaveFilePicker({ suggestedName: file.name || 'unbenannt.rkt', types: RKT_TYPES });
-        const w = await fileHandle.createWritable(); await w.write(new Blob([text], { type: 'text/plain;charset=utf-8' })); await w.close();
+        const w = await fileHandle.createWritable(); await w.write(new Blob([fileText(fileHandle.name)], { type: 'text/plain;charset=utf-8' })); await w.close();
         file.name = fileHandle.name; setDirty(false); St.toast('Gespeichert: ' + file.name); return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return false;
@@ -161,7 +174,7 @@ async function saveFile(saveAs) {
       }
     }
     if (!file.name || saveAs) { const n = await askName(file.name || 'unbenannt.rkt'); if (!n) return false; file.name = n; }
-    download(text, file.name); setDirty(false); St.toast(file.name + ' gespeichert (heruntergeladen)'); return true;
+    download(fileText(file.name), file.name); setDirty(false); St.toast(file.name + ' gespeichert (heruntergeladen)'); return true;
   } finally { saving = false; }
 }
 /* Vor dem Ersetzen des Editorinhalts: ungespeicherte Änderungen nicht unbemerkt verlieren */
@@ -283,7 +296,9 @@ $('bSettings').onclick = () => {
     '<h3 style="margin:16px 0 8px">Lernpfad</h3><label><input type="checkbox" id="sUnl"' + (S.unlockAll ? ' checked' : '') + '> Alle Kapitel sofort freischalten</label>' +
     '<h3 style="margin:16px 0 8px">Speicherung</h3><p style="font-size:14px;margin:4px 0">Dein Fortschritt wird automatisch gespeichert – im Browser-Speicher (' + (St.STATUS.local ? '✅ aktiv' : '⚠ blockiert') + ') und zusätzlich als Cookie (' + (St.STATUS.cookie ? '✅ aktiv' : '⚠ von dieser Ansicht blockiert') + '). Je nachdem, wo die Seite geöffnet ist, kann der Browser beides einschränken. Sicher ist ein <b>Sicherungscode</b>, den du kopierst und später wieder einfügst:</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm" id="sExp">Sicherungscode kopieren</button><button class="sm" id="sImpT">Sicherungscode einfügen …</button></div><div id="sImpBox" class="hidden" style="margin-top:6px"><textarea id="sImp" style="width:100%;min-height:70px;font:12px var(--mono);background:var(--p3);border:1px solid var(--bd);border-radius:8px" aria-label="Sicherungscode"></textarea><button class="sm pri" id="sImpGo">Fortschritt laden</button></div>' +
     '<h3 style="margin:16px 0 8px">Über den Interpreter</h3><p class="mu" style="font-size:14px">Der Code wird von einem eigens geschriebenen Interpreter für die DrRacket-Lehrsprache <b>„Zwischenstufe mit lambda"</b> wirklich ausgeführt (kein Nachspielen vorgefertigter Ergebnisse). Unterstützt: <code>define</code>, <code>lambda</code>, <code>cond</code>, <code>if</code>, <code>and/or</code>, <code>let/let*/letrec/local</code>, <code>define-struct</code>, Symbole, Listen, exakte Brüche, Zeichenketten, alle <code>check-…</code>-Tests und die üblichen eingebauten Funktionen (z. B. <code>map</code>, <code>filter</code>, <code>foldr</code>, <code>foldl</code>). Nicht unterstützt: Grafik-Bibliotheken (2htdp/image), Zeichen (<code>#\\a</code>), Quasiquote, Paare wie <code>(cons 3 4)</code> (gibt es in der Lehrsprache auch nicht). Endrekursive Aufrufe werden wie in echtem Racket ohne Stapelwachstum ausgeführt.</p>' +
-    '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button id="sReset" class="ghost" style="color:var(--er)">Fortschritt zurücksetzen</button></div>');
+    '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button id="sReset" class="ghost" style="color:var(--er)">Fortschritt zurücksetzen</button></div>' +
+    '<div class="verline"><button class="ghost sm" id="sVer" title="Versionsverlauf anzeigen">RacketLab · Version ' + G.VERSION + '</button></div>');
+  b.querySelector('#sVer').onclick = showVersions;
   b.querySelector('#sExp').onclick = () => { const c = St.exportCode(); (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => St.toast('Sicherungscode kopiert – z. B. in einer Notiz aufbewahren'), () => { b.querySelector('#sImpBox').classList.remove('hidden'); b.querySelector('#sImp').value = c; b.querySelector('#sImp').select(); St.toast('Markierten Code mit Strg+C kopieren'); }); };
   b.querySelector('#sImpT').onclick = () => b.querySelector('#sImpBox').classList.toggle('hidden');
   b.querySelector('#sImpGo').onclick = () => { try { St.importCode(b.querySelector('#sImp').value); St.toast('Fortschritt geladen'); setTimeout(() => location.reload(), 600); } catch (e) { St.toast('Der Code ist ungültig.'); } };
@@ -294,8 +309,14 @@ $('bSettings').onclick = () => {
   b.querySelector('#sReset').onclick = () => { if (b.querySelector('#sReset').dataset.c) { try { localStorage.removeItem('rkt-trainer-v1'); } catch (e) { } location.reload(); } else { b.querySelector('#sReset').dataset.c = 1; b.querySelector('#sReset').textContent = 'Wirklich alles löschen? Nochmal klicken'; } };
 };
 
+/* ---------------- Versionsverlauf ---------------- */
+function showVersions() {
+  const b = St.dialog('Versionsverlauf', '<p class="mu" style="margin-top:0">Aktuell: <b>Version ' + G.VERSION + '</b></p>' + G.VERSIONS.map(x => '<div class="verent' + (x.v === G.VERSION ? ' cur' : '') + '"><h3>Version ' + x.v + ' <small class="mu">' + esc(x.date) + '</small></h3><ul>' + x.items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul></div>').join('') + '<div style="display:flex;justify-content:flex-end"><button class="ghost" id="vBack">← Zurück zu den Einstellungen</button></div>');
+  b.querySelector('#vBack').onclick = () => $('bSettings').click();
+}
+
 /* ---------------- Start ---------------- */
-G.App = { go, route, openInEditor, renderXP, runHome, showAmpel, saveFile, openFile };
+G.App = { go, route, showVersions, openInEditor, renderXP, runHome, showAmpel, saveFile, openFile };
 renderXP(); renderSide();
 routing = true; try { fromHash((location.hash || '').slice(1)); } finally { routing = false; }
 St.touchStreak(); renderXP();
